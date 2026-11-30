@@ -2,7 +2,7 @@
 
 ## 0.1.0, 30 November 2026
 
-First tagged build.
+First build.
 
 Scan:
 
