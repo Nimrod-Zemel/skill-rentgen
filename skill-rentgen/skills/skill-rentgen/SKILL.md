@@ -24,7 +24,7 @@ Hebrew version of this page: [SKILL.he.md](SKILL.he.md).
 ## Check a skill before installing it
 
 ```bash
-python3 scripts/skill_rentgen.py scan <folder | file.zip | https://github.com/owner/repo>
+python3 scripts/skill_rentgen.py scan <folder | file.zip | file.plugin | https://github.com/owner/repo>
 ```
 
 Inside a plugin install the script is at `${CLAUDE_PLUGIN_ROOT}/skills/skill-rentgen/scripts/skill_rentgen.py`.

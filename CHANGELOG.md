@@ -56,6 +56,7 @@ Other agents, and catalogs (30 November):
 - A catalog address is read over https only, from a public host name only, and never on to another host.
 - `skill-capabilities.json` has one form, the schema in this repository. A file in another form is still read as far as it can be; the report now also names a missing `schema_version` or `name`, and a bare `false` where a list belongs. `declare --check` says whether a file has the form.
 - Claude Code marks every plugin it has loaded with a small file, `.in_use/<process number>`, whose name changes with each session. It was scanned and recorded as a file of the plugin, so `check` called every loaded plugin tampered with at the next session. The mark is now left out of the scan and of the record, and only when its content has exactly that shape; anything else in that folder is a file like any other. A record made by an earlier build still compares clean on a personal computer. A registry that was carried from a cloud session by an earlier build will report an installed plugin as changed once: approve it again with `adopt`.
+- `scan`, `add` and `trial` read a `.plugin` file, the file a plugin travels as.
 - The plugin has an icon and a display name.
 - The tool's own check now gives three notes. The third says that it contacts an address decided at run time: the catalog you name.
 - `version` also prints the rules version.

@@ -112,7 +112,7 @@ GITHUB = re.compile(r"^https://github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(
                     r"(?:/(?:tree|blob)/([^/?#]+)(?:/([^?#]*))?)?/?$")
 ALLOWED_HOSTS = ("github.com", "codeload.github.com", "api.github.com")
 DOWNLOAD_CAP = 200 * 1024 * 1024
-ARCHIVE_EXT = (".zip", ".skill", ".tar.gz", ".tgz", ".tar")
+ARCHIVE_EXT = (".zip", ".skill", ".plugin", ".tar.gz", ".tgz", ".tar")
 GIT_HOSTS = ("github.com", "gitlab.com", "huggingface.co", "bitbucket.org")
 CATALOG_URL = re.compile(r"^https://[A-Za-z0-9.-]+(?::443)?(?:/[^\s?#]*)?$")
 INDEX_CAP = 2 * 1024 * 1024
@@ -671,12 +671,12 @@ def resolve(target, quarantine, copy=None, skill=None):
             source["kind"] = "archive"
             dest = os.path.join(quarantine, "src")
             os.makedirs(dest)
-            if target.lower().endswith((".zip", ".skill")):
+            if target.lower().endswith((".zip", ".skill", ".plugin")):
                 unpack_zip(target, dest, budget)
             else:
                 source["commit"] = unpack_tar(target, dest, 0, budget)
             root, inner = _single_folder(dest)
-            name = inner or re.sub(r"(\.tar\.gz|\.tgz|\.tar|\.zip|\.skill)$", "",
+            name = inner or re.sub(r"(\.tar\.gz|\.tgz|\.tar|\.zip|\.skill|\.plugin)$", "",
                                    os.path.basename(target), flags=re.I)
             if inner:
                 budget.links = [[rel[len(inner) + 1:], to] for rel, to in budget.links
@@ -685,7 +685,7 @@ def resolve(target, quarantine, copy=None, skill=None):
             root = os.path.dirname(os.path.realpath(target))
             name = os.path.basename(root)
         elif os.path.exists(target):
-            raise ToolError("give a skill folder, a .zip or .skill file, a GitHub address "
+            raise ToolError("give a skill folder, a .zip, .skill or .plugin file, a GitHub address "
                             "or a catalog")
         else:
             hint = ""
@@ -694,7 +694,7 @@ def resolve(target, quarantine, copy=None, skill=None):
             raise ToolError("not found: %s%s" % (clean_snippet(target), hint))
     except Refused as refusal:
         source["reject"] = {"rule": refusal.rule, "detail": refusal.detail}
-        name = source.get("skill") or re.sub(r"(\.tar\.gz|\.tgz|\.tar|\.zip|\.skill|\.git)$", "",
+        name = source.get("skill") or re.sub(r"(\.tar\.gz|\.tgz|\.tar|\.zip|\.skill|\.plugin|\.git)$", "",
                                              os.path.basename(target.rstrip("/")), flags=re.I)
         root, name = quarantine, clean_snippet(name, 60) or "skill"
     source["links"] = budget.links
@@ -1649,7 +1649,8 @@ def main(argv):
         "Check an agent skill before you install it. Reads the skill, never runs it."))
     commands = parser.add_subparsers(dest="command")
     scan_cmd = commands.add_parser("scan", help="check one skill")
-    scan_cmd.add_argument("target", help="a folder, a .zip or .skill file, or https://github.com/owner/repo")
+    scan_cmd.add_argument("target", help="a folder, a .zip, .skill or .plugin file, or "
+                                         "https://github.com/owner/repo")
     inventory_cmd = commands.add_parser("inventory", help="list the skills already on this machine")
     inventory_cmd.add_argument("--scan", action="store_true", help="also check each one")
     inventory_cmd.add_argument("--doctor", action="store_true",

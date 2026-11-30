@@ -17,7 +17,7 @@ SkillRentgen עונה על שלוש שאלות לגבי סקיל או פלאגי
 ## בדיקה לפני התקנה
 
 ```bash
-python3 scripts/skill_rentgen.py scan <תיקייה | קובץ zip | https://github.com/owner/repo>
+python3 scripts/skill_rentgen.py scan <תיקייה | קובץ zip | קובץ plugin | https://github.com/owner/repo>
 ```
 
 | אפשרות | מה היא עושה |

@@ -272,6 +272,12 @@ class CloudSession(unittest.TestCase):
             code, text, err = helpers.run_cli("add", plugin, "--out", out, home=home, env=CLOUD)
             self.assertEqual(code, 0, text + err)
             self._members(os.path.join(out, "demo.plugin"), "", plugin)
+            # The file that was handed over can itself be given to a scan.
+            for packed, name in (("demo.plugin", "demo"), ("lead-enricher.zip", "lead-enricher")):
+                code, text, err = helpers.run_cli("scan", os.path.join(out, packed), "--lang", "en",
+                                                  "--out", ws.join("again"))
+                self.assertIn(code, (0, 1), text + err)
+                self.assertIn("  %s  " % name, text)
             # A folder that is neither is not packaged.
             loose = ws.join("loose")
             write(os.path.join(loose, "notes.md"), "# notes\n")
