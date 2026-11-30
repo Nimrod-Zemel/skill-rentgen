@@ -37,8 +37,8 @@ import os
 import stat
 import time
 
-from common import (SKILL_DIR, TOOL_VERSION, clean_snippet, dump_json, is_agent_mark, load_json,
-                    rule_file)
+from common import (SKILL_DIR, STAMP, TOOL_VERSION, clean_snippet, dump_json, is_agent_mark,
+                    load_json, rule_file)
 
 SCHEMA = "1.1"
 FULL_CHECK_DAYS = 7
@@ -308,10 +308,13 @@ def _clean_record(record):
         out[name] = [item for item in value if isinstance(item, str)][:200] \
             if isinstance(value, list) else []
     for name, fields in (("upstream", ("url", "commit", "from", "kind", "skill", "digest")),
-                         ("plugin", ("key", "version"))):
+                         ("plugin", ("key", "version", "stamp"))):
         value = record.get(name) if isinstance(record.get(name), dict) else {}
         out[name] = {field: value[field] for field in fields
                      if isinstance(value.get(field), str) and len(value[field]) < 500}
+    stamp = out["plugin"].get("stamp")
+    if stamp is not None and not STAMP.match(stamp):
+        del out["plugin"]["stamp"]
     return out
 
 

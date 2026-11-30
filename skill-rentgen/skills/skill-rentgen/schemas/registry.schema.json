@@ -163,6 +163,10 @@
               },
               "version": {
                 "type": "string"
+              },
+              "stamp": {
+                "type": "string",
+                "description": "When the index says this copy was last updated. Kept where the index gives one."
               }
             }
           },

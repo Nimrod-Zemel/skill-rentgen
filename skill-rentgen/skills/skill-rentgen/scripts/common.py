@@ -158,6 +158,9 @@ def no_addresses(text):
     return _ADDRESS.sub(" ", text)
 
 
+# The time an index gives for the copy of a plugin, as a record keeps it.
+STAMP = re.compile(r"^[0-9][0-9A-Za-z.:+-]{9,39}$")
+
 _MARK_PATH = re.compile(r"^\.in_use/(\d{1,10})$")
 _MARK_VALUE = re.compile(r"^[0-9A-Za-z_.:+-]{0,40}$")
 

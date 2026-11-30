@@ -86,6 +86,10 @@ On a machine whose disk does not last, the registry is also written as one small
 2. An approval is a path and one hash. It does not make a skill pass a scan. It makes `check` stay quiet about files that match the hash.
 3. The instructions tell the agent to load a registry file only from the project's own documents or from the user, and never from inside a skill or a repository being checked.
 
+## An update, or files that were touched
+
+What tells the two apart is the agent's own index of installed plugins, which is kept outside the plugin folder: its version number and, in a cloud session, the time it gives for the copy, because an account can replace a copy and keep its number. Something that can rewrite that index can make touched files read as an update. Either way the change is reported, and the files that are there now are not approved until they are scanned again. The files that were approved, under a new number, are not a change and are not reported.
+
 ## What "named in the code" means
 
 A server on the line "named in the code, with no call to them found" was seen as a string in a code file. The tool did not see a call to it. It may be called from another file or through a helper, or it may never be called. Read the line as "the code knows this address", not as "the code talks to this server". Outside Python the tool reads patterns, not a syntax tree, so the absence of a server from both lines does not prove the code calls nobody: an address can be built from pieces at run time.

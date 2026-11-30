@@ -26,7 +26,7 @@ from __future__ import annotations
 import os
 import re
 
-from common import clean_snippet, load_json, rule_file
+from common import STAMP, clean_snippet, load_json, rule_file
 
 LOCK_CAP = 4 * 1024 * 1024
 _REPO = re.compile(r"^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$")
@@ -168,8 +168,10 @@ def skill_locks(cwd=None, environ=None):
 
 def account_plugins():
     """Plugins that a cloud session copied in for this account:
-    {"name@marketplace": {"path", "version", "name"}}. The folder of a plugin
-    is named <name>~g<generation>; its index says the version."""
+    {"name@marketplace": {"path", "version", "name", "stamp"}}. The folder of
+    a plugin is named <name>~g<generation>; its index says the version and
+    when that copy was last updated. A copy the account replaced can keep
+    its version number, so the time is kept next to it."""
     found = {}
     for place in rule_file("places.json").get("plugin_folders", []):
         for folder in _expand(place["path"]):
@@ -194,13 +196,16 @@ def account_plugins():
                 market = entry.get("marketplaceName")
                 key = "%s@%s" % (plain, market if isinstance(market, str) and market else "account")
                 version = "%s/%s" % (entry.get("version") or "", entry.get("generation") or "")
+                stamp = entry.get("updatedAt")
                 found[key] = {"path": os.path.realpath(path), "name": plain, "where": place["where"],
-                              "version": version.strip("/") or name.partition("~")[2]}
+                              "version": version.strip("/") or name.partition("~")[2],
+                              "stamp": stamp if isinstance(stamp, str) and STAMP.match(stamp) else ""}
     return found
 
 
 def plugin_installs(root=None):
-    """Installed plugins: {"name@marketplace": {"path", "version"}}. Those
+    """Installed plugins: {"name@marketplace": {"path", "version"}}, and
+    "stamp" where the index says when the copy was last updated. Those
     Claude Code lists in its own index and, when `root` is not given, those
     a cloud session copied in."""
     listed_root = root or os.path.join(os.path.expanduser("~"), ".claude", "plugins")
@@ -208,7 +213,8 @@ def plugin_installs(root=None):
         listed = load_json(os.path.join(listed_root, "installed_plugins.json")).get("plugins", {})
     except (OSError, ValueError, AttributeError, RecursionError):
         listed = {}
-    found = {} if root else {key: {"path": info["path"], "version": info["version"]}
+    found = {} if root else {key: {"path": info["path"], "version": info["version"],
+                                   "stamp": info["stamp"]}
                              for key, info in account_plugins().items()}
     for key, entries in sorted(listed.items() if isinstance(listed, dict) else []):
         for entry in entries if isinstance(entries, list) else []:

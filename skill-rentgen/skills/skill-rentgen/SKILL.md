@@ -147,7 +147,7 @@ python3 scripts/skill_rentgen.py list
 - `adopt` scans one installed folder and records a hash of every file in `~/.skill-rentgen/registry.json`.
 - A "do not install" skill is never installed or recorded.
 - A "caution" skill needs `--accept-caution`. Add that flag only after the user has read the report and said yes. Never add it on your own.
-- `check` compares what is on disk with the record and writes `changes.he.md`. It names three kinds of change: **updated** (a new version of a plugin was installed; normal, not yet approved), **tampered** (same version, different files), and **changed** (a plain skill folder whose files differ). It also lists skills that were never checked and settings keys that changed.
+- `check` compares what is on disk with the record and writes `changes.he.md`. It names three kinds of change: **updated** (a new version of a plugin was installed; normal, not yet approved), **tampered** (same version, different files), and **changed** (a plain skill folder whose files differ). A copy that an account replaced under the same number is an update: the time its index gives for the copy says so. The approved files under a new number are not a change. It also lists skills that were never checked and settings keys that changed.
 - `check --upstream` also asks GitHub whether a newer commit exists, and says so if the source address now leads somewhere else.
 - A check never changes what was approved. If the user accepts a change, run `adopt` again.
 

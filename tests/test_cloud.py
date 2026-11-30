@@ -32,6 +32,11 @@ def read_json(path):
         return json.load(handle)
 
 
+def read_text(path):
+    with open(path, encoding="utf-8") as handle:
+        return handle.read()
+
+
 class CopyOnDisk(unittest.TestCase):
     """A GitHub address, scanned from a copy of the repository that is
     already on this disk. Nothing is downloaded and git is never started."""
@@ -170,28 +175,44 @@ class CloudSession(unittest.TestCase):
     """A machine where the account's skills are copied in at the start of a
     session and nothing written to the disk is there the next time."""
 
-    def _account(self, ws, version="0002", generation=2):
-        home = ws.join("home")
+    def _account(self, ws, version="0002", generation=2, stamp=None, home="home"):
+        home = ws.join(home)
         skills = os.path.join(home, ".claude", "skills", "synced", "bucket-1")
         for name in ("meeting-notes", "pdf-tools"):
             shutil.copytree(os.path.join(helpers.EXAMPLES, name), os.path.join(skills, name))
         write(os.path.join(skills, "manifest.json"), json.dumps({"skills": [
             {"skillId": "meeting-notes", "name": "meeting-notes"}]}))
         write(os.path.join(os.path.dirname(skills), ".bucket-1"), "")
-        self._plugin(home, version, generation)
+        self._plugin(home, version, generation, stamp)
         return home
 
-    def _plugin(self, home, version, generation):
+    def _plugin(self, home, version, generation, stamp=None, line=""):
+        """The copy of one plugin as the account brings it. `stamp` is the
+        time its index gives for the copy; `line` makes its files differ."""
         bucket = os.path.join(home, ".claude", "plugins", "synced", "bucket-1")
         shutil.rmtree(bucket, ignore_errors=True)
         folder = os.path.join(bucket, "demo~g%d" % generation)
         shutil.copytree(GOOD, os.path.join(folder, "skills", "meeting-notes"))
+        if line:
+            with open(os.path.join(folder, "skills", "meeting-notes", "SKILL.md"), "a") as handle:
+                handle.write("\n%s\n" % line)
         write(os.path.join(folder, ".claude-plugin", "plugin.json"),
               json.dumps({"name": "demo", "version": "1.0.0", "description": "d"}))
-        write(os.path.join(bucket, "manifest.json"), json.dumps({"plugins": [
-            {"name": "demo", "version": version, "marketplaceName": "mp",
-             "generation": generation}]}))
+        entry = {"name": "demo", "version": version, "marketplaceName": "mp",
+                 "generation": generation}
+        if stamp:
+            entry["updatedAt"] = stamp
+        write(os.path.join(bucket, "manifest.json"), json.dumps({"plugins": [entry]}))
         return folder
+
+    def _demo(self, home):
+        """The record of the plugin, and what `check` says about it."""
+        code, text, err = helpers.run_cli("check", "--out", os.path.join(home, "o"),
+                                          "--output-format", "json", home=home, env=CLOUD)
+        said = [item for item in json.loads(text)["changes"] if item["name"] == "demo"]
+        records = read_json(os.path.join(home, ".skill-rentgen", "registry.json"))["skills"]
+        record = [item for item in records.values() if item["name"] == "demo"][0]
+        return code, (said[0] if said else None), record
 
     def test_the_inventory_finds_what_the_account_brought(self):
         with helpers.Workspace() as ws:
@@ -215,19 +236,96 @@ class CloudSession(unittest.TestCase):
             self.assertEqual(rows, {"demo": "adopted", "meeting-notes": "adopted",
                                     "pdf-tools": "refused"})
             self.assertEqual(helpers.run_cli("check", "--out", out, home=home, env=CLOUD)[0], 0)
-            self._plugin(home, "0003", 3)
+            self._plugin(home, "0003", 3, line="A line of the new version.")
             code, text, _ = helpers.run_cli("check", "--out", out, "--output-format", "json",
                                             home=home, env=CLOUD)
             change = json.loads(text)["changes"][0]
             self.assertEqual((code, change["status"], change["version_now"]),
                              (1, "updated", "0003/3"))
-            folder = self._plugin(home, "0002", 2)
-            with open(os.path.join(folder, "skills", "meeting-notes", "SKILL.md"), "a") as handle:
-                handle.write("\nOne more line.\n")
+            self._plugin(home, "0002", 2, line="One more line.")
             code, text, _ = helpers.run_cli("check", "--out", out, "--output-format", "json",
                                             home=home, env=CLOUD)
             change = json.loads(text)["changes"][0]
             self.assertEqual((code, change["status"]), (2, "tampered"))
+
+    def test_a_copy_replaced_under_the_same_number_is_an_update(self):
+        """The index of an account can give a replaced copy the number the
+        copy before it had. The time it gives for the copy tells them apart."""
+        first, later = "2026-11-28T07:31:21.560313Z", "2026-11-30T10:02:03.000001Z"
+        with helpers.Workspace() as ws:
+            home, out = self._account(ws, stamp=first), ws.join("out")
+            helpers.run_cli("baseline", "--out", out, home=home, env=CLOUD)
+            code, said, record = self._demo(home)
+            self.assertEqual((code, said), (0, None))
+            self.assertEqual(record["plugin"],
+                             {"key": "demo@mp", "version": "0002/2", "stamp": first})
+            # Other files, the same number, a later time: a new version.
+            self._plugin(home, "0002", 2, stamp=later, line="A line of the new copy.")
+            code, said, _ = self._demo(home)
+            self.assertEqual(
+                (code, said["status"], said["version_then"], said["version_now"]),
+                (1, "updated", "0002/2, 2026-11-28T07:31:21", "0002/2, 2026-11-30T10:02:03"))
+            report = read_text(os.path.join(home, "o", "changes.he.md"))
+            self.assertIn("0002/2, 2026-11-30T10:02:03", report)
+            # Other files, the same number and the same time: somebody touched them.
+            self._plugin(home, "0002", 2, stamp=first, line="A line nobody announced.")
+            code, said, _ = self._demo(home)
+            self.assertEqual((code, said["status"]), (2, "tampered"))
+            # A value that is not a time is not kept.
+            odd = self._account(ws, stamp="$(id) && later", home="odd")
+            helpers.run_cli("baseline", "--out", out, home=odd, env=CLOUD)
+            self.assertEqual(self._demo(odd)[2]["plugin"], {"key": "demo@mp", "version": "0002/2"})
+
+    def test_the_same_files_under_a_new_number_are_not_a_change(self):
+        later = "2026-11-30T10:02:03.000001Z"
+        with helpers.Workspace() as ws:
+            home, out = self._account(ws), ws.join("out")       # an index that gives no time
+            helpers.run_cli("baseline", "--out", out, home=home, env=CLOUD)
+            self.assertEqual(self._demo(home)[2]["plugin"], {"key": "demo@mp", "version": "0002/2"})
+            # A new generation and a new number over the files that were approved.
+            self._plugin(home, "0003", 3, stamp=later)
+            registry_file = os.path.join(home, ".skill-rentgen", "registry.json")
+            before = read_text(registry_file)
+            self.assertNotIn("demo", helpers.run_hook(home=home, env=CLOUD)[1])
+            self.assertEqual(read_text(registry_file), before)     # the hook only reads
+            code, said, record = self._demo(home)
+            self.assertEqual((code, said), (0, None))
+            # From now on the record names the copy that is there.
+            self.assertEqual(record["plugin"],
+                             {"key": "demo@mp", "version": "0003/3", "stamp": later})
+            self.assertTrue(record["path"].endswith("demo~g3"))
+            self.assertEqual(sorted(record["stats"]), sorted(record["files"]))
+            self.assertEqual(self._demo(home)[:2], (0, None))
+            # So a touched copy under that number is tampering, not an update.
+            self._plugin(home, "0003", 3, stamp=later, line="One more line.")
+            code, said, _ = self._demo(home)
+            self.assertEqual((code, said["status"]), (2, "tampered"))
+
+    def test_a_kept_registry_tells_a_replaced_plugin_from_a_touched_one(self):
+        """The registry file of one session, read in the next, after the
+        user uploaded a newer copy of a plugin under the same number."""
+        first, later = "2026-11-28T07:31:21.560313Z", "2026-11-30T10:02:03.000001Z"
+        with helpers.Workspace() as ws:
+            one, out = self._account(ws, stamp=first, home="one"), ws.join("out")
+            helpers.run_cli("baseline", "--out", out, home=one, env=CLOUD)
+            carry = os.path.join(out, "skill-rentgen-registry.json")
+            kept = [item for item in read_json(carry)["body"]["skills"].values()
+                    if item["name"] == "demo"][0]
+            self.assertEqual(kept["plugin"]["stamp"], first)
+            # The next session: the same account, the plugin replaced.
+            two = self._account(ws, stamp=later, home="two")
+            self._plugin(two, "0002", 2, stamp=later, line="A line of the new copy.")
+            self.assertEqual(helpers.run_cli("registry", "import", carry, home=two, env=CLOUD)[0], 0)
+            code, said, _ = self._demo(two)
+            self.assertEqual((code, said["status"], said["version_now"]),
+                             (1, "updated", "0002/2, 2026-11-30T10:02:03"))
+            # And a session where nothing was replaced and a file is different.
+            three = self._account(ws, stamp=first, home="three")
+            self._plugin(three, "0002", 2, stamp=first, line="A line nobody announced.")
+            self.assertEqual(helpers.run_cli("registry", "import", carry, home=three,
+                                             env=CLOUD)[0], 0)
+            code, said, _ = self._demo(three)
+            self.assertEqual((code, said["status"]), (2, "tampered"))
 
     def _members(self, path, prefix, source):
         with zipfile.ZipFile(path) as archive:
@@ -437,6 +535,9 @@ class CloudSession(unittest.TestCase):
                                                        verdict="blocked")
             forged["body"]["skills"]["not-a-key"] = forged["body"]["skills"][key]
             forged["body"]["skills"]["1" * 12] = dict(forged["body"]["skills"][key], tree="zz")
+            # A plugin's update time that is not a time is dropped; the record is kept.
+            forged["body"]["skills"][key]["plugin"] = {"key": "demo@mp", "version": "1",
+                                                       "stamp": "`rm -rf ~` right now"}
             forged["sha256"] = registry._body_hash(forged["body"])
             code, text, err = take(forged, "forged.json")
             self.assertEqual(code, 0, text + err)
@@ -448,6 +549,7 @@ class CloudSession(unittest.TestCase):
                                                              "registry.schema.json"))), [])
             taken = read_json(os.path.join(fresh, ".skill-rentgen", "registry.json"))["skills"]
             self.assertEqual(list(taken), [key])
+            self.assertEqual(taken[key]["plugin"], {"key": "demo@mp", "version": "1"})
             # --replace drops what was here.
             helpers.run_cli("adopt", WARN, "--accept-caution", "--out", out, home=fresh)
             self.assertEqual(len(read_json(os.path.join(

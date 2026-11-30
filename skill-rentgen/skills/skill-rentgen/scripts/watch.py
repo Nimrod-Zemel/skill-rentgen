@@ -63,6 +63,21 @@ def diff_folder(record, path, full=False):
     return {"added": added, "removed": removed, "changed": changed}
 
 
+def plugin_seen(key, info):
+    """What a record keeps about the plugin copy it was made from."""
+    seen = {"key": key, "version": info.get("version", "")}
+    if info.get("stamp"):
+        seen["stamp"] = info["stamp"]
+    return seen
+
+
+def _shown(info, by_time):
+    """A version as a person reads it. Two copies that the index gives the
+    same number are told apart by the time each was last updated."""
+    version = info.get("version", "")
+    return "%s, %s" % (version, info["stamp"][:19]) if by_time else version
+
+
 def rules_version():
     return load_json(os.path.join(SKILL_DIR, "rules", "red-lines.json"))["rules_version"]
 
@@ -84,15 +99,20 @@ def compare(home, name="", hook=False, upstream=None):
                 "status": "same", "added": [], "removed": [], "changed": [],
                 "verdict_then": record.get("verdict", "")}
         plugin = record.get("plugin") or {}
+        now_at = None
         if plugin.get("key"):
             now_at = installs.get(plugin["key"])
             if now_at is None:
                 item["status"] = "missing"
             else:
                 item["path"] = now_at["path"]
-                if now_at["version"] != plugin.get("version", ""):
-                    item.update(status="updated", version_then=plugin.get("version", ""),
-                                version_now=now_at["version"])
+                renumbered = now_at["version"] != plugin.get("version", "")
+                # The index may give a replaced copy the number it had before.
+                by_time = bool(not renumbered and plugin.get("stamp") and now_at.get("stamp")
+                               and now_at["stamp"] != plugin["stamp"])
+                if renumbered or by_time:
+                    item.update(status="updated", version_then=_shown(plugin, by_time),
+                                version_now=_shown(now_at, by_time))
         if item["status"] != "missing" and not os.path.isdir(item["path"]):
             item["status"] = "missing"
         elif item["status"] != "missing":
@@ -112,8 +132,23 @@ def compare(home, name="", hook=False, upstream=None):
                     record["files"], record["stats"] = fresh
                     record["path"] = item["path"]
                     refilled = True
-            if (item["added"] or item["removed"] or item["changed"]) and item["status"] == "same":
+            differs = bool(item["added"] or item["removed"] or item["changed"])
+            if differs and item["status"] == "same":
                 item["status"] = "tampered" if plugin.get("key") else "changed"
+            elif not differs and item["status"] == "updated":
+                # The approved files under a new number: nothing new to approve.
+                item["status"] = "same"
+                del item["version_then"], item["version_now"]
+            if now_at and not differs and not hook:
+                # The same files: from now on the record names the copy the index names.
+                seen = dict(plugin, **plugin_seen(plugin["key"], now_at))
+                if seen != plugin or record.get("path") != item["path"]:
+                    if record.get("files") and record.get("path") != item["path"]:
+                        stats = registry.quick_stats(item["path"]) or {}
+                        record["stats"] = {rel: stats[rel] for rel in record["files"]
+                                           if rel in stats}
+                    record["plugin"], record["path"] = seen, item["path"]
+                    refilled = True
         if not hook and record.get("rules_version") and record["rules_version"] != rules_now:
             item["rules_changed"] = True
             if item["status"] == "same":

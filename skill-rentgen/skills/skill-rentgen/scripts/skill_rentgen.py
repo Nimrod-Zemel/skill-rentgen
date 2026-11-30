@@ -960,7 +960,7 @@ def _plugin_of(path):
     real = os.path.realpath(path)
     for key, info in plugin_installs().items():
         if info["path"] == real:
-            return {"key": key, "version": info["version"]}
+            return watch.plugin_seen(key, info)
     return {}
 
 
