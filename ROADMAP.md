@@ -6,7 +6,7 @@ One product, built in parts. What is written here as built has a test. What is n
 
 The scan, the report in Hebrew and English, the label of what a skill does, the timeline of what runs and when, the promise check, the page for a clean chat, and the inventory of what is installed.
 
-Gate, measured on 25 November 2026:
+Gate, last measured on 30 November 2026:
 
 | Condition | Result |
 | --- | --- |
@@ -14,7 +14,7 @@ Gate, measured on 25 November 2026:
 | At most 10% "caution" on known-good skills, each a correct observation | Met: 1.8%, listed in docs/calibration.md |
 | Every active red line has a known-bad test skill | Met |
 | Hostile inputs end in a refusal or a caution, never a crash | Met |
-| The tool passes its own check | Met, with two notes for `add` and `block`, which write into a `.claude` folder when asked |
+| The tool passes its own check | Met, with three notes: two for `add` and `block`, which write into a `.claude` folder when asked, and one for the catalog address a person names |
 | Three founders read three reports and say what they would do, without help | **Open. Needs people** |
 | A second person runs the tool on a machine that is not the author's | **Open. Needs a person** |
 
@@ -35,7 +35,7 @@ The two open conditions are the ones a build cannot close alone. Until they are 
 | `check --upstream`, including a source address that now leads elsewhere | Built. The moved-address case is tested with a stand-in for GitHub, not against GitHub |
 | `block` and `unblock`: a deny rule for one skill in the project's local settings, written only with `--yes` | Built. It does not stop a plugin's hooks or servers, and it does not undo what already ran in the session |
 | The email alert | Built as a draft file. The tool sends nothing; a person or an agent with a mail connector sends it |
-| A machine that starts empty: `add` hands back a file to install, the registry travels as one small file, and the inventory sees what the account brought into the session | Built. Run in one Claude cloud session. **Keeping the registry file between sessions is done by the agent from the skill's instructions and has not been watched end to end** |
+| A machine that starts empty: `add` hands back a file to install, the registry travels as one small file, and the inventory sees what the account brought into the session | Built. Run in a Claude cloud session. The registry file kept among a project's documents was found and compared when that session was continued two days later. **A new chat in which the agent does this from the skill's instructions alone has not been watched** |
 | A GitHub address read from a copy on disk (`--copy`), for machines that cannot reach GitHub's download host | Built |
 
 Not built:
