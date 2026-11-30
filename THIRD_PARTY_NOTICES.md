@@ -10,6 +10,12 @@ The installed tool (`skill-rentgen/`) uses the Python standard library only, and
 
 The full text of that licence is in `skill-rentgen/skills/skill-rentgen/licenses/vercel-labs-skills.txt`, which is installed with the tool.
 
+The two README files follow the page of one other project:
+
+| In this repository | What it is | From | Licence |
+| --- | --- | --- | --- |
+| `README.md`, `README.he.md` | The page structure: a header image and a badge row, one block per mode under the same four labels, getting started, what to expect on a first run, contact. The text and the image are this project's. Marker: `THIRD-PARTY: founder-skills` | [lool-ventures/founder-skills](https://github.com/lool-ventures/founder-skills), `README.md` at commit `9861bb5fcd7349805d787d298435053375e0288b` (v0.28.0) | Apache-2.0, Copyright 2026 lool ventures. Text in `licenses/Apache-2.0-lool-ventures.txt` |
+
 The tests contain three data files from another project:
 
 | Files | From | Licence |
