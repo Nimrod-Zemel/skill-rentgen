@@ -381,10 +381,16 @@ class CloudSession(unittest.TestCase):
         # The real list names two folders, and neither is a relative one.
         folders = registry.rule_file("places.json")["carry_read"]
         self.assertTrue(folders and all(os.path.isabs(folder) for folder in folders))
-        code, text, err = helpers.run_cli("registry", "import", "--find")
-        self.assertEqual(code, 10)
-        self.assertIn("no kept registry file", err)
-        self.assertEqual(helpers.run_cli("registry", "import")[0], 10)
+        with helpers.Workspace() as ws:
+            code, text, err = helpers.run_cli("registry", "import", "--find", "--home", ws.join("r"))
+            if registry.find_carry():
+                # The machine that runs this test really keeps such a file: a
+                # cloud session whose project holds one. Then it is found.
+                self.assertIn("Found: ", text + err)
+            else:
+                self.assertEqual(code, 10)
+                self.assertIn("no kept registry file", err)
+            self.assertEqual(helpers.run_cli("registry", "import", "--home", ws.join("r"))[0], 10)
 
     def test_a_file_that_is_not_a_sound_registry_is_not_taken(self):
         import registry

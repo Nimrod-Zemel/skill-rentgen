@@ -1,0 +1,694 @@
+{
+ "schema_version": "1.0",
+ "note": "Where each agent keeps its skills. Data only: the inventory reads this list and nothing here is run.",
+ "source": {
+  "project": "vercel-labs/skills",
+  "url": "https://github.com/vercel-labs/skills",
+  "commit": "281623211e5a315d8c60dc08bf5cd911c1d8fd46",
+  "file": "src/agents.ts",
+  "licence": "MIT",
+  "copyright": "Copyright (c) 2026 Vercel, Inc.",
+  "licence_text": "licenses/vercel-labs-skills.txt",
+  "changes": "Transcribed to JSON by tests/make_agents.py: the id, the display name, the project folder and the user folder of each agent. The detection code, the prompt settings and the Windows-only branches are left out."
+ },
+ "agents": [
+  {
+   "id": "adal",
+   "name": "AdaL",
+   "project": ".adal/skills",
+   "user": [
+    "~/.adal/skills"
+   ]
+  },
+  {
+   "id": "aider-desk",
+   "name": "AiderDesk",
+   "project": ".aider-desk/skills",
+   "user": [
+    "~/.aider-desk/skills"
+   ]
+  },
+  {
+   "id": "amp",
+   "name": "Amp",
+   "project": ".agents/skills",
+   "user": [
+    {
+     "env": "XDG_CONFIG_HOME",
+     "path": "agents/skills",
+     "else": "~/.config/agents/skills"
+    }
+   ]
+  },
+  {
+   "id": "antigravity",
+   "name": "Antigravity",
+   "project": ".agents/skills",
+   "user": [
+    "~/.gemini/config/skills"
+   ]
+  },
+  {
+   "id": "antigravity-cli",
+   "name": "Antigravity CLI",
+   "project": ".agents/skills",
+   "user": [
+    "~/.gemini/config/skills"
+   ]
+  },
+  {
+   "id": "astrbot",
+   "name": "AstrBot",
+   "project": "data/skills",
+   "user": [
+    "~/.astrbot/data/skills"
+   ]
+  },
+  {
+   "id": "augment",
+   "name": "Augment",
+   "project": ".augment/skills",
+   "user": [
+    "~/.augment/skills"
+   ]
+  },
+  {
+   "id": "autohand-code",
+   "name": "Autohand Code CLI",
+   "project": ".autohand/skills",
+   "user": [
+    {
+     "env": "AUTOHAND_HOME",
+     "path": "skills",
+     "else": "~/.autohand/skills"
+    }
+   ]
+  },
+  {
+   "id": "bob",
+   "name": "IBM Bob",
+   "project": ".bob/skills",
+   "user": [
+    "~/.bob/skills"
+   ]
+  },
+  {
+   "id": "claude-code",
+   "name": "Claude Code",
+   "project": ".claude/skills",
+   "user": [
+    {
+     "env": "CLAUDE_CONFIG_DIR",
+     "path": "skills",
+     "else": "~/.claude/skills"
+    }
+   ]
+  },
+  {
+   "id": "cline",
+   "name": "Cline",
+   "project": ".agents/skills",
+   "user": [
+    "~/.agents/skills"
+   ]
+  },
+  {
+   "id": "codearts-agent",
+   "name": "CodeArts Agent",
+   "project": ".codeartsdoer/skills",
+   "user": [
+    "~/.codeartsdoer/skills"
+   ]
+  },
+  {
+   "id": "codebuddy",
+   "name": "CodeBuddy",
+   "project": ".codebuddy/skills",
+   "user": [
+    "~/.codebuddy/skills"
+   ]
+  },
+  {
+   "id": "codemaker",
+   "name": "Codemaker",
+   "project": ".codemaker/skills",
+   "user": [
+    "~/.codemaker/skills"
+   ]
+  },
+  {
+   "id": "codestudio",
+   "name": "Code Studio",
+   "project": ".codestudio/skills",
+   "user": [
+    "~/.codestudio/skills"
+   ]
+  },
+  {
+   "id": "codex",
+   "name": "Codex",
+   "project": ".agents/skills",
+   "user": [
+    "~/.agents/skills"
+   ]
+  },
+  {
+   "id": "command-code",
+   "name": "Command Code",
+   "project": ".commandcode/skills",
+   "user": [
+    "~/.commandcode/skills"
+   ]
+  },
+  {
+   "id": "continue",
+   "name": "Continue",
+   "project": ".continue/skills",
+   "user": [
+    "~/.continue/skills"
+   ]
+  },
+  {
+   "id": "cortex",
+   "name": "Cortex Code",
+   "project": ".cortex/skills",
+   "user": [
+    "~/.snowflake/cortex/skills"
+   ]
+  },
+  {
+   "id": "crush",
+   "name": "Crush",
+   "project": ".crush/skills",
+   "user": [
+    "~/.config/crush/skills"
+   ]
+  },
+  {
+   "id": "cursor",
+   "name": "Cursor",
+   "project": ".agents/skills",
+   "user": [
+    "~/.cursor/skills"
+   ]
+  },
+  {
+   "id": "deepagents",
+   "name": "Deep Agents",
+   "project": ".agents/skills",
+   "user": [
+    "~/.deepagents/agent/skills"
+   ]
+  },
+  {
+   "id": "devin",
+   "name": "Devin for Terminal",
+   "project": ".devin/skills",
+   "user": [
+    {
+     "env": "XDG_CONFIG_HOME",
+     "path": "devin/skills",
+     "else": "~/.config/devin/skills"
+    }
+   ]
+  },
+  {
+   "id": "dexto",
+   "name": "Dexto",
+   "project": ".agents/skills",
+   "user": [
+    "~/.agents/skills"
+   ]
+  },
+  {
+   "id": "droid",
+   "name": "Droid",
+   "project": ".agents/skills",
+   "user": [
+    "~/.factory/skills"
+   ]
+  },
+  {
+   "id": "eve",
+   "name": "Eve",
+   "project": "agent/skills",
+   "user": []
+  },
+  {
+   "id": "firebender",
+   "name": "Firebender",
+   "project": ".agents/skills",
+   "user": [
+    "~/.firebender/skills"
+   ]
+  },
+  {
+   "id": "forgecode",
+   "name": "ForgeCode",
+   "project": ".forge/skills",
+   "user": [
+    "~/.forge/skills"
+   ]
+  },
+  {
+   "id": "fx",
+   "name": "fx",
+   "project": ".agents/skills",
+   "user": [
+    "~/.agents/skills"
+   ]
+  },
+  {
+   "id": "gemini-cli",
+   "name": "Gemini CLI",
+   "project": ".agents/skills",
+   "user": [
+    "~/.gemini/skills"
+   ]
+  },
+  {
+   "id": "github-copilot",
+   "name": "GitHub Copilot",
+   "project": ".agents/skills",
+   "user": [
+    "~/.copilot/skills"
+   ]
+  },
+  {
+   "id": "goose",
+   "name": "Goose",
+   "project": ".goose/skills",
+   "user": [
+    {
+     "env": "XDG_CONFIG_HOME",
+     "path": "goose/skills",
+     "else": "~/.config/goose/skills"
+    }
+   ]
+  },
+  {
+   "id": "grok",
+   "name": "Grok Build",
+   "project": ".grok/skills",
+   "user": [
+    {
+     "env": "GROK_HOME",
+     "path": "skills",
+     "else": "~/.grok/skills"
+    }
+   ]
+  },
+  {
+   "id": "hermes-agent",
+   "name": "Hermes Agent",
+   "project": ".hermes/skills",
+   "user": [
+    {
+     "env": "HERMES_HOME",
+     "path": "skills",
+     "else": "~/.hermes/skills"
+    }
+   ]
+  },
+  {
+   "id": "iflow-cli",
+   "name": "iFlow CLI",
+   "project": ".iflow/skills",
+   "user": [
+    "~/.iflow/skills"
+   ]
+  },
+  {
+   "id": "inference-sh",
+   "name": "inference.sh",
+   "project": ".inferencesh/skills",
+   "user": [
+    "~/.inferencesh/skills"
+   ]
+  },
+  {
+   "id": "jazz",
+   "name": "Jazz",
+   "project": ".jazz/skills",
+   "user": [
+    "~/.jazz/skills"
+   ]
+  },
+  {
+   "id": "junie",
+   "name": "Junie",
+   "project": ".junie/skills",
+   "user": [
+    "~/.junie/skills"
+   ]
+  },
+  {
+   "id": "kilo",
+   "name": "Kilo Code",
+   "project": ".agents/skills",
+   "user": [
+    "~/.kilo/skills"
+   ]
+  },
+  {
+   "id": "kimchi",
+   "name": "Kimchi",
+   "project": ".kimchi/skills",
+   "user": [
+    "~/.config/kimchi/harness/skills"
+   ]
+  },
+  {
+   "id": "kimi-code-cli",
+   "name": "Kimi Code CLI",
+   "project": ".agents/skills",
+   "user": [
+    "~/.agents/skills"
+   ]
+  },
+  {
+   "id": "kiro-cli",
+   "name": "Kiro CLI",
+   "project": ".kiro/skills",
+   "user": [
+    "~/.kiro/skills"
+   ]
+  },
+  {
+   "id": "kode",
+   "name": "Kode",
+   "project": ".kode/skills",
+   "user": [
+    "~/.kode/skills"
+   ]
+  },
+  {
+   "id": "lingma",
+   "name": "Lingma",
+   "project": ".lingma/skills",
+   "user": [
+    "~/.lingma/skills"
+   ]
+  },
+  {
+   "id": "loaf",
+   "name": "Loaf",
+   "project": ".agents/skills",
+   "user": [
+    "~/.agents/skills"
+   ]
+  },
+  {
+   "id": "mcpjam",
+   "name": "MCPJam",
+   "project": ".mcpjam/skills",
+   "user": [
+    "~/.mcpjam/skills"
+   ]
+  },
+  {
+   "id": "minimax-code",
+   "name": "MiniMax Code",
+   "project": ".minimax/skills",
+   "user": [
+    "~/.minimax/skills"
+   ]
+  },
+  {
+   "id": "mistral-vibe",
+   "name": "Mistral Vibe",
+   "project": ".vibe/skills",
+   "user": [
+    {
+     "env": "VIBE_HOME",
+     "path": "skills",
+     "else": "~/.vibe/skills"
+    }
+   ]
+  },
+  {
+   "id": "moxby",
+   "name": "Moxby",
+   "project": ".moxby/skills",
+   "user": [
+    "~/.moxby/skills"
+   ]
+  },
+  {
+   "id": "mux",
+   "name": "Mux",
+   "project": ".mux/skills",
+   "user": [
+    "~/.mux/skills"
+   ]
+  },
+  {
+   "id": "neovate",
+   "name": "Neovate",
+   "project": ".neovate/skills",
+   "user": [
+    "~/.neovate/skills"
+   ]
+  },
+  {
+   "id": "ona",
+   "name": "Ona",
+   "project": ".ona/skills",
+   "user": [
+    "~/.ona/skills"
+   ]
+  },
+  {
+   "id": "openclaw",
+   "name": "OpenClaw",
+   "project": "skills",
+   "user": [
+    "~/.openclaw/skills",
+    "~/.clawdbot/skills",
+    "~/.moltbot/skills"
+   ]
+  },
+  {
+   "id": "opencode",
+   "name": "OpenCode",
+   "project": ".agents/skills",
+   "user": [
+    {
+     "env": "XDG_CONFIG_HOME",
+     "path": "opencode/skills",
+     "else": "~/.config/opencode/skills"
+    }
+   ]
+  },
+  {
+   "id": "openhands",
+   "name": "OpenHands",
+   "project": ".openhands/skills",
+   "user": [
+    "~/.openhands/skills"
+   ]
+  },
+  {
+   "id": "pi",
+   "name": "Pi",
+   "project": ".agents/skills",
+   "user": [
+    "~/.agents/skills"
+   ]
+  },
+  {
+   "id": "pochi",
+   "name": "Pochi",
+   "project": ".pochi/skills",
+   "user": [
+    "~/.pochi/skills"
+   ]
+  },
+  {
+   "id": "posit-assistant",
+   "name": "Posit Assistant",
+   "project": ".posit/assistant/skills",
+   "user": [
+    "~/.posit/assistant/skills"
+   ]
+  },
+  {
+   "id": "promptscript",
+   "name": "PromptScript",
+   "project": ".agents/skills",
+   "user": []
+  },
+  {
+   "id": "qoder",
+   "name": "Qoder",
+   "project": ".qoder/skills",
+   "user": [
+    "~/.qoder/skills"
+   ]
+  },
+  {
+   "id": "qoder-cn",
+   "name": "Qoder CN",
+   "project": ".qoder/skills",
+   "user": [
+    "~/.qoder-cn/skills"
+   ]
+  },
+  {
+   "id": "qwen-code",
+   "name": "Qwen Code",
+   "project": ".qwen/skills",
+   "user": [
+    "~/.qwen/skills"
+   ]
+  },
+  {
+   "id": "reasonix",
+   "name": "Reasonix",
+   "project": ".reasonix/skills",
+   "user": [
+    {
+     "env": "REASONIX_HOME",
+     "path": "skills",
+     "else": "~/.reasonix/skills"
+    }
+   ]
+  },
+  {
+   "id": "replit",
+   "name": "Replit",
+   "project": ".agents/skills",
+   "user": [
+    {
+     "env": "XDG_CONFIG_HOME",
+     "path": "agents/skills",
+     "else": "~/.config/agents/skills"
+    }
+   ]
+  },
+  {
+   "id": "roo",
+   "name": "Roo Code",
+   "project": ".roo/skills",
+   "user": [
+    "~/.roo/skills"
+   ]
+  },
+  {
+   "id": "rovodev",
+   "name": "Rovo Dev",
+   "project": ".rovodev/skills",
+   "user": [
+    "~/.rovodev/skills"
+   ]
+  },
+  {
+   "id": "sarvam-code",
+   "name": "Sarvam Code",
+   "project": ".agents/skills",
+   "user": [
+    "~/.agents/skills"
+   ]
+  },
+  {
+   "id": "tabnine-cli",
+   "name": "Tabnine CLI",
+   "project": ".tabnine/agent/skills",
+   "user": [
+    "~/.tabnine/agent/skills"
+   ]
+  },
+  {
+   "id": "terramind",
+   "name": "Terramind",
+   "project": ".terramind/skills",
+   "user": [
+    "~/.terramind/skills"
+   ]
+  },
+  {
+   "id": "tinycloud",
+   "name": "Tinycloud",
+   "project": ".tinycloud/skills",
+   "user": [
+    "~/.tinycloud/skills"
+   ]
+  },
+  {
+   "id": "trae",
+   "name": "Trae",
+   "project": ".trae/skills",
+   "user": [
+    "~/.trae/skills"
+   ]
+  },
+  {
+   "id": "trae-cn",
+   "name": "Trae CN",
+   "project": ".trae/skills",
+   "user": [
+    "~/.trae-cn/skills"
+   ]
+  },
+  {
+   "id": "universal",
+   "name": "Universal",
+   "project": ".agents/skills",
+   "user": [
+    {
+     "env": "XDG_CONFIG_HOME",
+     "path": "agents/skills",
+     "else": "~/.config/agents/skills"
+    }
+   ]
+  },
+  {
+   "id": "warp",
+   "name": "Warp",
+   "project": ".agents/skills",
+   "user": [
+    "~/.agents/skills"
+   ]
+  },
+  {
+   "id": "windsurf",
+   "name": "Windsurf",
+   "project": ".windsurf/skills",
+   "user": [
+    "~/.codeium/windsurf/skills"
+   ]
+  },
+  {
+   "id": "zcode",
+   "name": "ZCode",
+   "project": ".zcode/skills",
+   "user": [
+    "~/.zcode/skills"
+   ]
+  },
+  {
+   "id": "zed",
+   "name": "Zed",
+   "project": ".agents/skills",
+   "user": [
+    "~/.agents/skills"
+   ]
+  },
+  {
+   "id": "zencoder",
+   "name": "Zencoder",
+   "project": ".zencoder/skills",
+   "user": [
+    "~/.zencoder/skills"
+   ]
+  },
+  {
+   "id": "zenflow",
+   "name": "Zenflow",
+   "project": ".zencoder/skills",
+   "user": [
+    "~/.zencoder/skills"
+   ]
+  }
+ ]
+}

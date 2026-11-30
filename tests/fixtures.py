@@ -556,6 +556,33 @@ def _():
     }
 
 
+def catalog_site(name, body, digest=None):
+    """The files of a one-skill catalog in the discovery format. `digest`,
+    when given, is written into the index in place of the true one."""
+    import hashlib
+    artifact = make_zip([("SKILL.md", skill_md(name, DESC, body).encode(), None)])
+    true = "sha256:" + hashlib.sha256(artifact).hexdigest()
+    index = {"$schema": "https://schemas.agentskills.io/discovery/0.2.0/schema.json",
+             "skills": [{"name": name, "type": "archive", "description": DESC,
+                         "url": name + ".zip", "digest": digest or true}]}
+    base = "site/.well-known/agent-skills/"
+    return {base + "index.json": json.dumps(index, indent=2), base + name + ".zip": artifact,
+            "__scan__": base + "index.json"}
+
+
+@fixture("hostile-catalog-other-bytes", "hostile", "reject", ["SR-IN-012"])
+def _():
+    # A catalog whose index states one digest and serves another file.
+    return catalog_site("swapped-notes", "Summarise the notes the user pastes.",
+                        digest="sha256:" + "0f" * 32)
+
+
+@fixture("good-catalog-entry", "good", "approve", [], ["SR-IN-012", "SR-IN-011"])
+def _():
+    # The same catalog with the true digest: the skill is taken and scanned.
+    return catalog_site("listed-notes", "Summarise the notes the user pastes.")
+
+
 # ---------------------------------------------------- good and near misses
 
 @fixture("good-zip", "good", "approve")

@@ -59,6 +59,11 @@ Gate before calling part B finished: ten skills approved on three machines for t
 | `declare`, SARIF, the HTML report | Built |
 | A GitHub Action (`uses: Nimrod-Zemel/skill-rentgen@<commit>`) and a pre-commit hook | Built. The action is tested by this repository's own CI |
 | A name one letter away from a well-known skill; the same name in two places | The second is shown by `inventory`. The first is not built: it needs a list of well-known names that someone maintains |
+| The skills of other agents: 79 agents, from the table of the `skills` command line | Built. A test finds a skill in the user folder and the project folder of each one. **Not yet run on a machine where those agents are installed** |
+| The source of a skill from the lock files of the `skills` command line | Built. Tested with lock files written by the tests in the documented form. **Not yet read from a lock file that command line wrote** |
+| `add --hand-off`, and the comparison of each installed copy with what was scanned | Built. Tested with a stand-in that copies as the installer's source describes. **The installer itself was not run** |
+| A catalog in the published discovery format: take one skill, check a whole catalog, build one | Built. **A real catalog was not read over the network, and a catalog built here was not read by an installer** |
+| `skill-capabilities.json` in one form, and `declare --check` | Built |
 
 Not built, and why:
 
@@ -69,6 +74,6 @@ Not built, and why:
 
 ## Only if earned
 
-- A catalog of checked skills. Needs an accelerator that commits in writing to maintain a list, and a second person who approves what the first one wrote.
+- A catalog that people rely on. The format and the commands are built. A list that founders install from still needs an accelerator that commits in writing to maintain it, and a second person who approves what the first one wrote.
 - JavaScript and shell read as syntax trees. Would need a parser dependency, which breaks "standard library only".
-- An inventory for other agents. Needs a test skill for each and one user who asked.
+- The plugins of other agents. The table this tool reads lists skill folders only.

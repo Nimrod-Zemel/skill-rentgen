@@ -2,12 +2,20 @@
   "schema_version": "1.0",
   "note": "Where agents keep skills and plugins, and how to tell a machine whose disk does not last. Data only: the code reads this list and nothing here is run.",
   "skill_folders": [
-    {"where": "user", "path": "~/.claude/skills"},
-    {"where": "project", "path": "./.claude/skills"},
+    {"where": "user", "path": "~/.claude/skills", "agent": "claude-code"},
+    {"where": "project", "path": "./.claude/skills", "agent": "claude-code"},
     {"where": "user", "path": "~/.agents/skills"},
     {"where": "project", "path": "./.agents/skills"},
-    {"where": "account", "path": "~/.claude/skills/synced/*"}
+    {"where": "account", "path": "~/.claude/skills/synced/*", "agent": "claude-code"}
   ],
+  "skill_folders_more": "The skill folders of every other agent are in agents.json.",
+  "skill_locks_why": "The lock files of the `skills` command line (vercel-labs/skills). They say where an installed skill came from. `hash` names the field that holds a hash this tool can compute too, and `hash_from` the first version of the file in which it can.",
+  "skill_locks": [
+    {"where": "user", "path": {"env": "XDG_STATE_HOME", "path": "skills/.skill-lock.json", "else": "~/.agents/.skill-lock.json"}, "min_version": 3},
+    {"where": "project", "path": "./skills-lock.json", "min_version": 1, "hash": "computedHash", "hash_from": 2}
+  ],
+  "installer_leaves_out_why": "Names the `skills` command line does not copy when it installs a skill folder. A copy it installed may lack these and still be the copy that was handed to it.",
+  "installer_leaves_out": {"files": ["metadata.json"], "dirs": [".git", "__pycache__", "__pypackages__"]},
   "plugin_folders": [
     {"where": "account", "path": "~/.claude/plugins/synced/*", "index": "manifest.json"}
   ],

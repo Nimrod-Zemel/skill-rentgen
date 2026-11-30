@@ -329,8 +329,11 @@ class CapabilitiesFile(unittest.TestCase):
             self.assertEqual(report["label"]["declared_writes"], ["~/.cache/x"])
             finding = [f for f in report["findings"] if f["rule_id"] == "SR-DF-012"][0]
             self.assertEqual(finding["sub"], "shape")
-            for field in ("network", "writes_outside_skill_dir", "subprocess"):
-                self.assertIn(field, finding["snippet"])
+            for field in ("network", "hooks", "writes_outside_skill_dir", "subprocess",
+                          "schema_version", "name", "telemetry"):
+                self.assertIn(field, finding["fields"])
+            self.assertIn("network", finding["snippet"])
+            self.assertIn("more", finding["snippet"])
 
     def test_no_shape_stops_the_scan(self):
         import contract

@@ -1,5 +1,5 @@
 {
- "rules_version": "2026.11.2",
+ "rules_version": "2026.11.3",
  "note": "Shell and JavaScript are analysed by these patterns only. Findings carry confidence low.",
  "shell": [
   {

@@ -90,6 +90,20 @@ On a machine whose disk does not last, the registry is also written as one small
 
 A server on the line "named in the code, with no call to them found" was seen as a string in a code file. The tool did not see a call to it. It may be called from another file or through a helper, or it may never be called. Read the line as "the code knows this address", not as "the code talks to this server". Outside Python the tool reads patterns, not a syntax tree, so the absence of a server from both lines does not prove the code calls nobody: an address can be built from pieces at run time.
 
+## Other installers, and catalogs
+
+**The lock files of the `skills` command line.** They are read to learn where an installed skill came from. They are written by another program in the user's own folders, so anything that can write there can change them. Only short, cleaned strings are taken from them, an address is kept only when it has the form of a GitHub repository, and what is taken is used for one thing: which address `check --upstream` asks about. A lock never makes a skill pass, and a record says when its source came from a lock.
+
+**The hand-over.** `add --hand-off` starts no installer. It writes the files that were scanned as a folder, and remembers their hashes. The installer you run afterwards is another program with its own behaviour; this tool does not vouch for it. What it does is compare, afterwards, each copy it finds with what was scanned, and say when one differs. Between the hand-over and that comparison nothing is watched.
+
+**A catalog.** A catalog is as trustworthy as whoever publishes it. The digest in its index shows that a file is the one that was listed; it does not show that the listed file is good. That is why a skill taken from a catalog is scanned like any other. `catalog build` lists a skill because it passed this tool's scan on the day it was built, under the rules version written next to it. It is a record of a check, not a guarantee, and it is not signed: anyone who can write to the place the catalog is hosted can change both a file and its digest.
+
+**Reading a catalog over the network.** The address comes from the user. The tool reads it over https only, refuses a bare address and a name that belongs to this machine or its network, follows no redirect to another host, reads the artifacts only from the host of the index, and stops at 2 MB for an index and 50 MB for a skill. It still makes a request to a host of the user's choosing, which no other part of the tool does.
+
+## What is left out of a scan
+
+Two things inside a folder are not read. The `.git` folder, which holds the history of a repository and not the skill. And the mark Claude Code puts into a plugin it has loaded: one file, `.in_use/<process number>`, at the top of the plugin folder, that holds one short JSON object of numbers and plain words. The mark is recognised by its content and not by its name alone. A file in `.in_use` that holds a command, a path, a sentence, or more than 200 bytes is scanned and recorded like every other file, so the folder is not a place to hide anything.
+
 ## Residual risks
 
 Three residual risks remain and are accepted:
@@ -100,8 +114,8 @@ Three residual risks remain and are accepted:
 
 ## Network, files, telemetry
 
-- Network: `codeload.github.com` when you scan a GitHub address without `--copy`. `api.github.com` when you use `adopt --source`, `add` with a GitHub address whose version the scan does not already know, or `check --upstream`. Nothing else. The container engine, not this tool, downloads the sandbox image the first time a trial runs, if it can.
-- Files written: the report folder you choose; `~/.skill-rentgen/registry.json` and `state.json`; a temporary folder that is removed; with `add`, the skill folder you asked for; with `block --yes`, two lines in `./.claude/settings.local.json`.
+- Network: `codeload.github.com` when you scan a GitHub address without `--copy`. `api.github.com` when you use `adopt --source`, `add` with a GitHub address whose version the scan does not already know, or `check --upstream`. The host of a catalog, when you give its address or check a skill that was taken from one. Nothing else. The container engine, not this tool, downloads the sandbox image the first time a trial runs, if it can.
+- Files written: the report folder you choose, which also holds a folder handed over by `add --hand-off`; `~/.skill-rentgen/registry.json` and `state.json`; a temporary folder that is removed; with `add`, the skill folder you asked for; with `block --yes`, two lines in `./.claude/settings.local.json`; with `catalog build`, the folder you name.
 - Programs started: Python for the tool's own stages; `docker` or `podman` for a trial; `dockerd` with `trial --start-engine`, stopped when the run ends; `cpd` with `inventory --doctor`, if you installed it.
 - Telemetry: none.
 

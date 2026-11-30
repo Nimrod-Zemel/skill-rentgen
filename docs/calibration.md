@@ -1,6 +1,6 @@
 # Calibration
 
-Rules version 2026.11.2. Every number on this page was written by `tests/make_docs.py` from the output of real runs. To repeat them, see the end of the page.
+Rules version 2026.11.3. Every number on this page was written by `tests/make_docs.py` from the output of real runs. To repeat them, see the end of the page.
 
 ## Known-good corpus
 
@@ -110,7 +110,7 @@ Unsafe cases not flagged, by category:
 
 ## Our own test skills
 
-`tests/fixtures.py` describes 103 test skills as data. They are written to disk only while a test runs. With the three examples, that is 106.
+`tests/fixtures.py` describes 105 test skills as data. They are written to disk only while a test runs. With the three examples, that is 108.
 
 ## The trial run
 
@@ -124,9 +124,9 @@ The units at caution: `firebase`, `playwright`, `serena`. Each fetches and start
 
 ## Speed
 
-One skill through the real command line, with every stage in its own process: median 2.14 seconds, measured on every eighth skill and plugin of the corpus (43 of 341). The slowest unit, a whole repository, took 20 seconds with the stages in one process.
+One skill through the real command line, with every stage in its own process: median 2.94 seconds, measured on every eighth skill and plugin of the corpus (43 of 341). The slowest unit, a whole repository, took 34 seconds with the stages in one process.
 
-The check at the start of a session, on an approved skill of 500 files (1.7 MB) with nothing changed: median 52 milliseconds, measured over 15 runs. It compares size and change time and reads a file only when one of them differs.
+The check at the start of a session, on an approved skill of 500 files (1.7 MB) with nothing changed: median 75 milliseconds, measured over 15 runs. It compares size and change time and reads a file only when one of them differs.
 
 ## Repeat it
 

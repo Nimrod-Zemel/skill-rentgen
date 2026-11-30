@@ -577,15 +577,19 @@ class BuilderTools(unittest.TestCase):
 
 
 class SelfScan(unittest.TestCase):
-    def test_the_package_passes_its_own_check_with_one_declared_note(self):
-        """The add command installs skills. The tool says so in its own
-        capabilities file, so its own rules report a note and nothing else."""
+    def test_the_package_passes_its_own_check_with_the_notes_it_owes(self):
+        """The add and block commands write into a .claude folder when asked,
+        and a catalog is read from the address a person gives. The tool's
+        own rules say exactly that about it, as notes, and nothing else."""
         with helpers.Workspace() as ws:
             code, out, err = helpers.run_cli("scan", helpers.PACKAGE, "--out", ws.join("out"),
                                              "--output-format", "json")
             report = json.loads(out)
             self.assertEqual(code, 0, err)
-            self.assertEqual(sorted({f["rule_id"] for f in report["findings"]}), ["SR-SF-010"])
+            self.assertEqual(sorted({f["rule_id"] for f in report["findings"]}),
+                             ["SR-DF-011", "SR-SF-010"])
+            self.assertEqual(sorted(f["sub"] for f in report["findings"] if f.get("sub")),
+                             ["otherskill_write", "settings_write"])
             self.assertEqual(report["verdict"]["internal"], "approve_with_notes")
             surfaces = report["label"]["exec_surfaces"]
             self.assertEqual(len(surfaces), 1)

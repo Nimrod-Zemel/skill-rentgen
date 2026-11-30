@@ -85,6 +85,33 @@ python3 skill_rentgen.py declare . > skill-capabilities.json
 
 Then open the file, write the purpose of every server, and remove anything that is wrong. A server you declare is shown as "declared" in every report. A declaration is checked against the code and never excuses a red line. If one of your commands installs skills or edits agent settings, say so under `writes_outside_skill_dir` with the path; a declared write is a note, an undeclared one is a caution, and one done by a hook is a red line either way.
 
+The file has one form: [skill-capabilities.schema.json](../skill-rentgen/skills/skill-rentgen/schemas/skill-capabilities.schema.json).
+
+- `schema_version` is `"1.0"` and `name` is the name of the skill.
+- Every list is a list. Nothing to declare is an empty list, not `false` and not a missing explanation in an object.
+- An item of a list is a string or an object. Write the reason into it: `"git, only in refresh, to fetch the newest data"`.
+- `network` lists every server the code contacts and every server the instructions send the agent to. A host alone, or `{"host", "purpose", "when"}`.
+- Keys the schema does not name are allowed and are not read, so you can keep notes of your own in the file.
+
+```bash
+python3 skill_rentgen.py declare . --check
+```
+
+Says whether the file that is there has that form, and lists what the scan sees that the file does not say. Exit code 1 when the form is off. A file in another form is still read as far as it can be, so nothing is lost; the report names the fields.
+
+## Publish a list of skills that passed
+
+```bash
+python3 skill_rentgen.py catalog build ./skills --to ./site
+python3 skill_rentgen.py catalog check ./site
+```
+
+`catalog build` scans every skill folder in `./skills`. For each one that passes it writes one archive with exactly the files that were scanned, and it writes `site/.well-known/agent-skills/index.json` with the digest of each archive, in the [discovery format](https://github.com/cloudflare/agent-skills-discovery-rfc) that the `skills` command line reads. Next to the index, `skill-rentgen.json` says what was listed under which verdict and rules version, and what was left out and why. A skill is left out when its verdict is "do not install", when it is a caution you did not accept with `--accept-caution`, or when its folder name is not the name in its `SKILL.md`.
+
+Host the `site` folder as it is. Build again when a skill changes: a file that is edited after the build no longer matches its digest, and both this tool and the installer refuse it. `--legacy` also writes the older form at `/.well-known/skills/`, which holds no digest.
+
+A catalog that this tool built has been read back by this tool. It has not yet been read by the `skills` command line.
+
 ## See what an agent does with your instructions
 
 ```bash

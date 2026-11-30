@@ -1,14 +1,14 @@
 # Changelog
 
-## 0.1.0, not yet released
+## 0.1.0, 30 November 2026
 
-First build.
+First tagged build.
 
 Scan:
 
 - `scan` for folders, `.zip` and `.skill` archives, `.tar.gz`, and GitHub addresses.
 - Reports in Hebrew and English as Markdown and as a single HTML page, a JSON report, SARIF output, and a page for a clean chat.
-- 81 scan rules, 16 of them red lines, and 10 trial rules, 3 of them red lines.
+- 83 scan rules, 17 of them red lines, and 13 trial rules, 3 of them red lines.
 - What a hook starts is followed through the scripts it runs and the modules it imports, so a payload one file away from the hook is judged as something that starts by itself.
 - Rules for the shapes seen in published attacks on skill registries: an encoded command in a prerequisite, a raw IP address, a password-protected archive, a required tool on a free-hosting site, download-then-run in two steps, browser and wallet files, a fake password dialog.
 - Calibrated on known-good skills and plugins and checked against an outside evaluation set. See docs/calibration.md.
@@ -47,6 +47,20 @@ After the first runs on real skills (28 November):
 - `registry import --find` looks for the kept file among the project's documents and the user's attachments, and nowhere else.
 - Rules version 2026.11.2.
 
+Other agents, and catalogs (30 November):
+
+- `inventory`, `baseline` and `check` look in the skill folders of 79 agents. The folders are data, in `rules/agents.json`, transcribed from the table of the `skills` command line (vercel-labs/skills, MIT) and listed in THIRD_PARTY_NOTICES.md. A folder that several agents reach is listed once, with its readers, and "the same name twice" is said only when one agent reads both.
+- The two lock files of the `skills` command line are read. `baseline` and `adopt` keep the address they give as the source of a skill, so `check --upstream` works with no `--source`. Where the project lock holds a content hash, a copy that no longer matches it is said.
+- `add --hand-off`: nothing is installed. The scanned files are written as a folder for another installer, and the command for it is printed. `baseline` then compares every copy it finds with what was scanned.
+- A catalog in the published discovery format. `scan`, `add` and `trial` take one skill from a catalog with `--skill`, from its https address, its folder or its `index.json`. The bytes are compared with the digest in the index before anything is unpacked; another file is a new red line, SR-IN-012. `catalog check` does this for every skill a catalog lists. `catalog build` writes a catalog from a folder of skills, with only those that pass and exactly the files that were scanned. `check --upstream` notices when a catalog lists another digest.
+- A catalog address is read over https only, from a public host name only, and never on to another host.
+- `skill-capabilities.json` has one form, the schema in this repository. A file in another form is still read as far as it can be; the report now also names a missing `schema_version` or `name`, and a bare `false` where a list belongs. `declare --check` says whether a file has the form.
+- Claude Code marks every plugin it has loaded with a small file, `.in_use/<process number>`, whose name changes with each session. It was scanned and recorded as a file of the plugin, so `check` called every loaded plugin tampered with at the next session. The mark is now left out of the scan and of the record, and only when its content has exactly that shape; anything else in that folder is a file like any other. A record made by an earlier build still compares clean on a personal computer. A registry that was carried from a cloud session by an earlier build will report an installed plugin as changed once: approve it again with `adopt`.
+- The plugin has an icon and a display name.
+- The tool's own check now gives three notes. The third says that it contacts an address decided at run time: the catalog you name.
+- `version` also prints the rules version.
+- Rules version 2026.11.3.
+
 For builders:
 
-- `declare`, a GitHub Action, a pre-commit hook.
+- `declare`, `catalog build`, a GitHub Action, a pre-commit hook.

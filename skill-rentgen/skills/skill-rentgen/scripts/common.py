@@ -158,6 +158,47 @@ def no_addresses(text):
     return _ADDRESS.sub(" ", text)
 
 
+_MARK_PATH = re.compile(r"^\.in_use/(\d{1,10})$")
+_MARK_VALUE = re.compile(r"^[0-9A-Za-z_.:+-]{0,40}$")
+
+
+def is_agent_mark(root, rel, size=None):
+    """True for the small file with which an agent marks an installed plugin
+    as in use: `.in_use/<process number>` at the top of the folder, holding
+    one short JSON object of numbers and plain words.
+
+    WHY: Claude Code writes such a file into every plugin it has loaded, and
+    its name changes with every session. It is the agent's own bookkeeping,
+    not a file of the plugin, so it is neither scanned nor recorded: with it
+    in the record, every plugin would look tampered with at every start.
+    The test is on content, not on the name alone, so the folder is not a
+    place to hide anything. A file there that holds anything else, or is
+    larger than 200 bytes, is treated like every other file."""
+    match = _MARK_PATH.match(rel)
+    if not match or (size is not None and size > 200):
+        return False
+    try:
+        with open(os.path.join(root, *rel.split("/")), "rb") as handle:
+            raw = handle.read(201)
+        data = json.loads(raw.decode("ascii")) if len(raw) <= 200 else None
+    except (OSError, ValueError, RecursionError):
+        return False
+    if not isinstance(data, dict) or not data or len(data) > 6:
+        return False
+    for key, value in data.items():
+        if not _MARK_VALUE.match(key) or isinstance(value, bool):
+            return False
+        if not (isinstance(value, int) or (isinstance(value, str) and _MARK_VALUE.match(value))):
+            return False
+    return str(data.get("pid", match.group(1))) == match.group(1)
+
+
+def was_agent_mark(rel):
+    """True for a path with the name of such a mark. For a file that is no
+    longer there, the name is all that is left to go by."""
+    return bool(_MARK_PATH.match(rel))
+
+
 def is_test_path(rel):
     """True for files that ship with a skill but are not part of what runs."""
     parts = rel.replace("\\", "/").lower().split("/")

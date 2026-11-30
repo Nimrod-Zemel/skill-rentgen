@@ -1,5 +1,5 @@
 {
- "rules_version": "2026.11.2",
+ "rules_version": "2026.11.3",
  "common_hosts": [
   "github.com",
   "api.github.com",

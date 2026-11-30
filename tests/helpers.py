@@ -31,6 +31,25 @@ with open(os.path.join(SKILL, "rules", "places.json"), encoding="utf-8") as _han
 for _name in MARKERS + ["SKILL_RENTGEN_HOME"]:
     os.environ.pop(_name, None)
 
+
+def folder_variables():
+    """Every environment variable that a rules file lets move a folder."""
+    names = set()
+    for rules in ("agents.json", "places.json"):
+        with open(os.path.join(SKILL, "rules", rules), encoding="utf-8") as handle:
+            data = json.load(handle)
+        specs = [spec for agent in data.get("agents", []) for spec in agent.get("user", [])]
+        specs += [place.get("path") for place in data.get("skill_locks", [])]
+        names.update(spec["env"] for spec in specs if isinstance(spec, dict))
+    return sorted(names)
+
+
+# The same for the folders of agents: a variable on the machine that runs the
+# tests (a build runner sets XDG_CONFIG_HOME) must not move them out of the
+# home folder a test made.
+for _name in folder_variables():
+    os.environ.pop(_name, None)
+
 import skill_rentgen as engine  # noqa: E402
 
 
@@ -94,3 +113,44 @@ def load_strings(lang):
 
 def rule_ids(report):
     return sorted({item["rule_id"] for item in report["findings"]})
+
+
+def stand_in_install(folder, copies=(), links=(), leave_out=("metadata.json",), link_to=None):
+    """Put a skill folder where another installer would, the way the source
+    of the `skills` command line describes: the files are copied into each
+    folder in `copies`, without the names it leaves out, and each path in
+    `links` becomes a link to the first copy (or to `link_to`). The real installer is not run:
+    a test must not download and start a program."""
+    for dest in copies:
+        for base, dirs, files in os.walk(folder):
+            dirs[:] = [name for name in dirs if name not in (".git", "__pycache__", "__pypackages__")]
+            for name in files:
+                if name in leave_out:
+                    continue
+                source = os.path.join(base, name)
+                target = os.path.join(dest, os.path.relpath(source, folder))
+                os.makedirs(os.path.dirname(target), exist_ok=True)
+                shutil.copyfile(source, target)
+    for link in links:
+        os.makedirs(os.path.dirname(link), exist_ok=True)
+        os.symlink(os.path.relpath(link_to or copies[0], os.path.dirname(link)), link)
+
+
+class HomeFolder:
+    """Point the home folder of this process at a folder for a while."""
+
+    def __init__(self, path):
+        self.path, self.saved = path, {}
+
+    def __enter__(self):
+        for name in ("HOME", "USERPROFILE"):
+            self.saved[name] = os.environ.get(name)
+            os.environ[name] = self.path
+        return self
+
+    def __exit__(self, *exc):
+        for name, value in self.saved.items():
+            if value is None:
+                os.environ.pop(name, None)
+            else:
+                os.environ[name] = value

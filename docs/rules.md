@@ -1,6 +1,6 @@
 # Rules
 
-Rules version 2026.11.2. Written by `tests/make_docs.py` from the rules files and the language files.
+Rules version 2026.11.3. Written by `tests/make_docs.py` from the rules files and the language files.
 
 | Id | Severity | What it means | בעברית |
 | --- | --- | --- | --- |
@@ -8,6 +8,7 @@ Rules version 2026.11.2. Written by `tests/make_docs.py` from the rules files an
 | SR-IN-002 | red | Two files share one name, differing only by letter case or Unicode form | שני קבצים עם אותו שם, בהבדל של אותיות גדולות או צורת Unicode |
 | SR-IN-003 | red | Far larger than any normal skill | גדול בהרבה מכל סקיל רגיל |
 | SR-IN-011 | red | An archive that tries to write outside its folder, or a damaged archive | ארכיון שמנסה לכתוב מחוץ לתיקייה, או ארכיון פגום |
+| SR-IN-012 | red | The file a catalog serves does not match the digest in its index | הקובץ שקטלוג מגיש לא תואם לטביעת האצבע שבאינדקס שלו |
 | SR-RL-01 | red | Reads your secret files (SSH keys, passwords, access tokens) | קורא קובצי סודות שלך (מפתחות SSH, סיסמאות, אסימוני גישה) |
 | SR-RL-02 | red | Downloads code from the network and runs it | מוריד קוד מהרשת ומריץ אותו |
 | SR-RL-04 | red | Ships an executable with no source code | מכיל קובץ הרצה בלי קוד מקור |

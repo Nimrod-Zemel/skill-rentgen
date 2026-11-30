@@ -2,7 +2,7 @@
 name: skill-rentgen
 description: Check an agent skill or plugin before installing it, try it in a sealed container, and find out when an approved one changes. Use when the user asks whether a skill, plugin or GitHub repository is safe to install, asks to scan, audit, check or try a skill, pastes a skill link and asks what it does, asks what is installed on their machine, or asks whether their skills changed. Hebrew triggers include "livdok skill", "ha'im batuach lehatkin", "ma haskill oseh", "tisrok et haskill", "ma mutkan etzli", "ritzat nisayon". A scan reads the skill and never runs it. A script decides the verdict; the model does not. Do NOT use for general code review, for reviewing the quality of a skill's output, or for penetration testing.
 license: Apache-2.0
-compatibility: Needs Python 3.9 or newer. Scanning a local folder uses no network. Scanning a GitHub address downloads that repository, or reads a copy of it that is already on disk. The trial command needs Docker or Podman. Works on a personal computer and in a cloud session.
+compatibility: Needs Python 3.9 or newer. Scanning a local folder uses no network. Scanning a GitHub address downloads that repository, or reads a copy of it that is already on disk. A catalog address is read from the host the user names. The trial command needs Docker or Podman. Works on a personal computer and in a cloud session.
 ---
 
 # SkillRentgen
@@ -59,6 +59,17 @@ python3 scripts/skill_rentgen.py scan https://github.com/owner/repo/tree/main/sk
 The script reads the copy and downloads nothing. It checks that the folder is a copy of that repository at the version the address names, and records the commit. `add` and `trial` take `--copy` too.
 
 Never fetch the repository any other way: no mirror, no other host, no archive from somewhere else. If the environment has no tool for repositories, ask the user to attach the skill as a zip file.
+
+### A skill from a catalog
+
+A catalog is a list of skills that a site publishes at `/.well-known/agent-skills/index.json`, with a digest for each. Give its address, its folder or its `index.json`, and name the skill:
+
+```bash
+python3 scripts/skill_rentgen.py scan https://skills.example.com --skill <name>
+python3 scripts/skill_rentgen.py catalog check <address | folder | index.json>
+```
+
+The script compares the bytes it received with the digest in the index before it unpacks anything. A file that does not match is a red line: say so, and say that the catalog serves another file than the one it lists. `catalog check` does this for every skill in the list and scans each one. Only the host the user named is read, over https, and never another host. If the host cannot be reached, show the message; do not fetch the file another way. `add` and `trial` take `--skill` too.
 
 ### Exit codes
 
@@ -117,7 +128,7 @@ python3 scripts/skill_rentgen.py inventory --scan     # list and check each one
 python3 scripts/skill_rentgen.py inventory --doctor   # also the copies that claude-plugin-doctor finds
 ```
 
-Looks in `~/.claude/skills`, `./.claude/skills`, `~/.agents/skills`, `./.agents/skills` and installed Claude Code plugins. In a cloud session it also lists the skills and plugins that the user's account brought into the session. It reads only. With `--doctor`, and only if the user has [claude-plugin-doctor](https://github.com/yaniv-golan/claude-plugin-doctor) installed, it also lists the copies of each plugin that Claude Cowork keeps, and which copies are out of step.
+Looks in the skill folders of Claude and of every other agent in `rules/agents.json` (Cursor, Codex, Gemini CLI, Copilot and the rest), for the user and for the current project, and in installed Claude Code plugins. In a cloud session it also lists the skills and plugins that the user's account brought into the session. It reads only. A folder that several agents reach is listed once, with the agents that read it. Where the `skills` command line installed a skill, its lock file says where the skill came from, and the list shows that. With `--doctor`, and only if the user has [claude-plugin-doctor](https://github.com/yaniv-golan/claude-plugin-doctor) installed, it also lists the copies of each plugin that Claude Cowork keeps, and which copies are out of step.
 
 ## Install, approve, and know when something changes
 
@@ -132,13 +143,25 @@ python3 scripts/skill_rentgen.py list
 ```
 
 - `add` scans a skill and, only if it passes, installs exactly the bytes that were scanned into `~/.claude/skills/` (`--project` for `./.claude/skills/`) and records them. A plugin is not installed this way; tell the user to use the agent's own `/plugin install` and then `adopt`.
-- `baseline` checks everything installed that has no record yet, records what passes, and takes a fingerprint of the agent settings that decide what runs by itself.
+- `baseline` checks everything installed that has no record yet, records what passes, and takes a fingerprint of the agent settings that decide what runs by itself. When the `skills` command line recorded where a skill came from, that address is kept as its source, so `check --upstream` works with no `--source`.
 - `adopt` scans one installed folder and records a hash of every file in `~/.skill-rentgen/registry.json`.
 - A "do not install" skill is never installed or recorded.
 - A "caution" skill needs `--accept-caution`. Add that flag only after the user has read the report and said yes. Never add it on your own.
 - `check` compares what is on disk with the record and writes `changes.he.md`. It names three kinds of change: **updated** (a new version of a plugin was installed; normal, not yet approved), **tampered** (same version, different files), and **changed** (a plain skill folder whose files differ). It also lists skills that were never checked and settings keys that changed.
 - `check --upstream` also asks GitHub whether a newer commit exists, and says so if the source address now leads somewhere else.
 - A check never changes what was approved. If the user accepts a change, run `adopt` again.
+
+### Install for other agents
+
+`add` installs for Claude. For Cursor, Codex and the others, this tool does not install; it hands the scanned files to the installer the user already has:
+
+```bash
+python3 scripts/skill_rentgen.py add <skill folder | zip | github address> --hand-off
+```
+
+Only if the skill passes, the script writes exactly the scanned files as a folder and prints the command for the `skills` command line (`npx skills add <that folder>`). That command downloads and starts a program, so run it only when the user asks you to; otherwise show it. After the install, run `baseline`. For each copy it finds, it says whether the files are the ones that were scanned. A line with `DIFFERS` means a copy is not what was handed over: show the file names it lists.
+
+### The session hook
 
 When installed as a plugin, a SessionStart hook runs `scripts/session_check.py`, a small script that can only read. It prints one line if something changed and nothing otherwise. The line is written by code from file comparisons and quotes nothing from the skills. If you see that line, tell the user and offer to run the full check.
 
@@ -184,6 +207,14 @@ python3 scripts/skill_rentgen.py declare <your skill folder>
 
 Prints a first draft of `skill-capabilities.json` from what a scan observes. The builder fills in each purpose and saves the file next to `SKILL.md`. A declaration is checked against the code. It makes a server "declared"; it never excuses a red line.
 
+The file has one form, `schemas/skill-capabilities.schema.json`: `schema_version` and `name` are there, and every list is a list, an empty one for "nothing". `declare <folder> --check` says whether the file that is there has that form and what the scan sees that it does not say. A file in another form is still read as far as it can be, and the report names the fields.
+
+```bash
+python3 scripts/skill_rentgen.py catalog build <folder of skill folders> --to <site folder>
+```
+
+Scans every skill in the folder and writes a catalog of those that pass: an index in the published discovery format, one archive for each skill with exactly the scanned files, and a list of what was left out and why. A caution is listed only with `--accept-caution`, after the user read its report. The folder is then hosted as it is.
+
 ## What this does not check
 
 Say this when a user reads "install" as a guarantee:
@@ -203,6 +234,9 @@ Say this when a user reads "install" as a guarantee:
 | `GitHub's download host answered 403` or `could not reach GitHub's download host` | See "When GitHub's download host is closed" above |
 | `GitHub answered 404` | Wrong address, or a private repository. The tool takes no token |
 | `that folder is a copy of ...` or `the copy is at ...` | The folder given with `--copy` is another repository or another version. Fetch the right one |
+| `could not reach <host>` or `<host> answered 403` for a catalog | The host is closed from this machine, or asks for a login. Ask the user to download the skill and give the file |
+| `this catalog lists N skills. Say which one with --skill` | Show the names and ask the user which one |
+| `the catalog keeps this skill on another host` | The tool reads only the host that was named. Ask the user to download that file and give it |
 | `TRIAL  NOT RUN  no engine` | Docker or Podman is not installed. Nothing was started |
 | `TRIAL  NOT RUN  engine stopped` | Docker is installed and not running. See the trial section above |
 | `TRIAL  NOT RUN  image missing` | No sandbox image, and the machine's own programs could not stand in. Show the detail line. Nothing was started |
@@ -219,7 +253,9 @@ Say this when a user reads "install" as a guarantee:
 | `scripts/session_check.py` | The session hook. Loads only the three modules above |
 | `scripts/trial.py`, `scripts/sandbox/` | The trial run, and the files that run inside the container |
 | `scripts/agent_trial.py` | The agent trial pack, and the reader of its result |
-| `rules/` | Every rule, its severity and the reason it was calibrated that way. `places.json` lists where agents keep skills |
+| `scripts/catalog.py` | Reads and writes the index of a catalog. It fetches nothing and scans nothing |
+| `rules/` | Every rule, its severity and the reason it was calibrated that way. `places.json` and `agents.json` list where agents keep skills |
+| `licenses/` | The licence of the project that `rules/agents.json` was transcribed from |
 | `i18n/he.json`, `i18n/en.json` | Every sentence a report can contain |
 | `schemas/` | The shape of the report, the trial record, the capabilities file, the registry, and the file it travels as |
 | `skill-capabilities.json` | What this tool itself does: network, files, hook, programs it starts |

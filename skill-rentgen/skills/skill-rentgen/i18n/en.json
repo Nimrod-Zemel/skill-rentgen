@@ -147,7 +147,7 @@
   "SR-DF-012": {
    "head": "",
    "title": "The capabilities file is not valid, or not in the expected form",
-   "you": "A file that cannot be read was not taken into account. A file in another form was read as far as it could be; the fields named here should be lists."
+   "you": "A file that cannot be read was not taken into account. A file in another form was read as far as it could be. The fields named here are not in the form the schema states (schemas/skill-capabilities.schema.json): `schema_version` and `name` must be there, and a list is written as a list, an empty one for \"nothing\"."
   },
   "SR-DF-013": {
    "head": "",
@@ -243,6 +243,11 @@
    "head": "The scan stopped: the skill's archive is built in an unsafe way.",
    "title": "An archive that tries to write outside its folder, or a damaged archive",
    "you": "Such an archive is built to write files elsewhere on your computer while it unpacks. Do not unpack it by hand."
+  },
+  "SR-IN-012": {
+   "head": "The scan stopped: the file the catalog serves is not the file its index describes.",
+   "title": "The file a catalog serves does not match the digest in its index",
+   "you": "The index of a catalog states a fingerprint for each skill. This file has another one, so it was changed after it was listed, or on the way to you. Do not install it; tell whoever keeps the catalog."
   },
   "SR-RL-01": {
    "head": "This skill reads secret files from your computer.",

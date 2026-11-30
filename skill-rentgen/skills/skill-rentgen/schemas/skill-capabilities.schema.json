@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/Nimrod-Zemel/skill-rentgen/blob/main/skill-rentgen/skills/skill-rentgen/schemas/skill-capabilities.schema.json",
   "title": "skill-capabilities.json",
-  "description": "An optional file in which a skill declares what it does. A missing file is never held against a skill. A declaration is checked against the code; it does not excuse a red line.",
+  "description": "The one form of skill-capabilities.json: an optional file in which a skill declares what it does. A missing file is never held against a skill. A declaration is checked against the code; it does not excuse a red line. Every list is written as a list, and an empty list says \"nothing\". Keys that are not named here are allowed and are not read, so a builder may keep notes of their own in the file. A file in another form is read as far as it can be, and the scan reports which fields were not in this form.",
   "type": "object",
   "required": [
     "schema_version",
@@ -41,22 +41,53 @@
             "type": "string"
           }
         }
-      }
+      },
+      "description": "Every server the skill's code contacts, and every server its instructions send the agent to. A host alone, or an object that also says why and when."
     },
     "hooks": {
-      "type": "array"
+      "type": "array",
+      "items": {
+        "type": [
+          "string",
+          "object"
+        ]
+      }
     },
     "mcp_servers": {
-      "type": "array"
+      "type": "array",
+      "items": {
+        "type": [
+          "string",
+          "object"
+        ]
+      }
     },
     "monitors": {
-      "type": "array"
+      "type": "array",
+      "items": {
+        "type": [
+          "string",
+          "object"
+        ]
+      }
     },
     "bin": {
-      "type": "array"
+      "type": "array",
+      "items": {
+        "type": [
+          "string",
+          "object"
+        ]
+      }
     },
     "modules": {
-      "type": "array"
+      "type": "array",
+      "items": {
+        "type": [
+          "string",
+          "object"
+        ]
+      }
     },
     "writes_outside_skill_dir": {
       "type": "array",
@@ -92,7 +123,9 @@
       }
     },
     "telemetry": {
-      "type": "string"
+      "type": "string",
+      "description": "What is sent about the use of the skill, in words. \"none\" when nothing is."
     }
-  }
+  },
+  "additionalProperties": true
 }

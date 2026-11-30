@@ -1,5 +1,5 @@
 {
- "rules_version": "2026.11.2",
+ "rules_version": "2026.11.3",
  "rules": [
   {
    "id": "SR-RL-01",
@@ -117,6 +117,12 @@
    "severity": "red",
    "status": "active",
    "about": "intake refused: an archive entry escapes the folder, or the archive is damaged"
+  },
+  {
+   "id": "SR-IN-012",
+   "severity": "red",
+   "status": "active",
+   "about": "intake refused: the file a catalog serves does not match the digest in its index"
   },
   {
    "id": "SR-RL-16",

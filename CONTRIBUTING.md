@@ -13,6 +13,8 @@ Thank you for looking. This tool tells people whether to trust code, so the bar 
 7. **Examples are our own.** Never publish a report about someone else's skill in this repository.
 8. **Nothing of a scanned skill runs on the machine.** A scan reads. A trial starts commands only inside a container. Code written by someone else is never started on the test stand-in; it is started only where a real container engine answers.
 9. **The session hook stays small.** `session_check.py` may load only the modules that read. A test follows its imports.
+10. **What follows another project's source says so.** A file that was transcribed or rewritten from another project names it at its top, with the commit, and is listed in `THIRD_PARTY_NOTICES.md` with the licence. A test fails when one is missing from the list. `rules/agents.json` is written by `python3 tests/make_agents.py <checkout of vercel-labs/skills>`; do not edit it by hand.
+11. **The tool starts no installer and no downloaded program.** Neither does a test. Another installer is stood in for by `helpers.stand_in_install`, and the network by a function that answers from a table.
 
 ## Running the tests
 
@@ -21,7 +23,7 @@ python3 -m unittest discover -s tests -p "test_*.py"
 python3 skill-rentgen/skills/skill-rentgen/scripts/skill_rentgen.py scan skill-rentgen
 ```
 
-The second command is the self-check. It must exit 0 and list only the two notes for `add` and `block`.
+The second command is the self-check. It must exit 0 and list only three notes: two for `add` and `block`, and one for the catalog address a person names.
 
 Where Docker or Podman is running, the trial tests use a real container. Elsewhere they use a stand-in built from Linux namespaces (`tests/fake_engine.py`), and on a machine that has neither they are skipped. CI on Linux runs them in Docker.
 

@@ -98,7 +98,8 @@
               "enum": [
                 "local",
                 "github",
-                "archive"
+                "archive",
+                "catalog"
               ]
             },
             "url": {
@@ -112,6 +113,14 @@
                 "string",
                 "null"
               ]
+            },
+            "skill": {
+              "type": "string",
+              "description": "For a catalog: the name of the entry that was taken."
+            },
+            "digest": {
+              "type": "string",
+              "description": "For a catalog: the digest its index states for that entry."
             }
           }
         },

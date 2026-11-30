@@ -82,7 +82,8 @@ def collect(work, run):
     source = run.get("source", {})
     if source.get("reject"):
         rule = source["reject"].get("rule")
-        findings.append(finding(rule if rule in ("SR-IN-003", "SR-IN-011") else "SR-IN-011",
+        findings.append(finding(rule if rule in ("SR-IN-003", "SR-IN-011", "SR-IN-012")
+                                else "SR-IN-011",
                                 "", 0, source["reject"].get("detail", ""), stage="fetch"))
     if source.get("skipped_members"):
         findings.append(finding("SR-IN-008", "", 0,
@@ -403,8 +404,9 @@ def render(report, t, sandbox_name):
                                         hashes.get("hash_algo", "")))
     source = report["subject"]["source"]
     if source.get("url"):
-        out.append("- %s: %s %s" % (ui["source"], _code(source["url"], 200),
-                                    _code(source.get("commit") or "", 40)))
+        out.append("- %s: %s %s" % (ui["source"], _code(source["url"], 200), _code(
+            source.get("commit") or " ".join(part for part in (
+                source.get("skill"), source.get("digest")) if part), 100)))
     out.append("- %s: %d. %s %s, %s %s. %s" % (
         ui["scanned"], report["subject"]["files"], TOOL_NAME, report["tool"]["version"],
         ui["rules_ver"], report["tool"]["rules_version"], ui["tier"]))
@@ -588,8 +590,10 @@ def run(root, work, opts):
         "run": {"id": run_info.get("id", ""), "started_at": run_info.get("started_at", ""),
                 "duration_ms": 0},
         "subject": {"name": name, "unit": structure.get("unit", "unknown"),
-                    "source": {key: run_info.get("source", {}).get(key)
-                               for key in ("kind", "url", "commit")},
+                    "source": dict({key: run_info.get("source", {}).get(key)
+                                    for key in ("kind", "url", "commit")},
+                                   **{key: run_info["source"][key] for key in ("skill", "digest")
+                                      if run_info.get("source", {}).get(key)}),
                     "files": intake.get("stats", {}).get("files", 0),
                     "skills": len(structure.get("skills", []))},
         "hashes": intake.get("hashes", {}),

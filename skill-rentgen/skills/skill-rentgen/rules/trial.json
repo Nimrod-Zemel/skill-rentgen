@@ -1,5 +1,5 @@
 {
- "rules_version": "2026.11.2",
+ "rules_version": "2026.11.3",
  "note": "Rules for the trial run. They describe what a skill's own commands did inside the sandbox, not what its files contain.",
  "rules": [
   {

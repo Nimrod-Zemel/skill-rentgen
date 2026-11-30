@@ -1,5 +1,6 @@
 {
   "name": "skill-rentgen",
+  "displayName": "SkillRentgen",
   "version": "0.1.0",
   "description": "Check an agent skill before you install it, try it in a sealed container, and know when it changes. A scan reads the skill and never runs it. Reports in Hebrew or English. The code decides; no model is asked.",
   "author": {
@@ -9,5 +10,6 @@
   "homepage": "https://github.com/Nimrod-Zemel/skill-rentgen",
   "repository": "https://github.com/Nimrod-Zemel/skill-rentgen",
   "license": "Apache-2.0",
+  "icon": "./icon.png",
   "keywords": ["security", "skills", "plugins", "audit", "hebrew"]
 }

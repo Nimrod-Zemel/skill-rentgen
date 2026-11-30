@@ -64,6 +64,20 @@ def _as_list(value):
     return [], False
 
 
+def _shape(data):
+    """The plain fields of a capabilities file that are not in the form the
+    schema states (schemas/skill-capabilities.schema.json)."""
+    odd = []
+    if data.get("schema_version") != "1.0":
+        odd.append("schema_version")
+    if not isinstance(data.get("name"), str) or not data["name"].strip():
+        odd.append("name")
+    for key, kind in (("version", str), ("reads_stdin", bool), ("telemetry", str)):
+        if key in data and not isinstance(data[key], kind):
+            odd.append(key)
+    return odd
+
+
 def _manifest(root, intake, findings):
     declared = {"present": False, "network": set(), "raw": {}}
     for entry in intake["files"]:
@@ -93,13 +107,16 @@ def _manifest(root, intake, findings):
                 declared["network"].add(host.strip().lower())
         for key in LISTED:
             items, plain = _as_list(data.get(key))
-            if not plain and data.get(key) is not False:
-                odd.append(key)
+            if not plain:
+                odd.append(key)         # a bare `false` too: "nothing" is an empty list
             if items:
                 declared["raw"][key] = items
+        odd += _shape(data)
         if odd:
             # Read as far as it could be, and said: the next tool may not be as forgiving.
-            findings.append(finding("SR-DF-012", entry["p"], 1, ", ".join(odd[:6]), sub="shape"))
+            more = " and %d more" % (len(odd) - 6) if len(odd) > 6 else ""
+            findings.append(finding("SR-DF-012", entry["p"], 1, ", ".join(odd[:6]) + more,
+                                    sub="shape", fields=odd))
     return declared
 
 

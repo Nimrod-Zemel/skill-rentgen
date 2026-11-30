@@ -37,7 +37,8 @@ import os
 import stat
 import time
 
-from common import SKILL_DIR, TOOL_VERSION, clean_snippet, dump_json, load_json, rule_file
+from common import (SKILL_DIR, TOOL_VERSION, clean_snippet, dump_json, is_agent_mark, load_json,
+                    rule_file)
 
 SCHEMA = "1.1"
 FULL_CHECK_DAYS = 7
@@ -74,7 +75,8 @@ def registry_path(home):
 
 
 def _empty():
-    return {"schema_version": SCHEMA, "skills": {}, "settings": {}, "agent_settings": {}}
+    return {"schema_version": SCHEMA, "skills": {}, "settings": {}, "agent_settings": {},
+            "handoffs": {}}
 
 
 def load(home):
@@ -86,6 +88,8 @@ def load(home):
         return _empty()
     data.setdefault("settings", {})
     data.setdefault("agent_settings", {})
+    if not isinstance(data.get("handoffs"), dict):
+        data["handoffs"] = {}
     data["schema_version"] = SCHEMA
     return data
 
@@ -186,7 +190,7 @@ def quick_stats(path):
             if stat.S_ISDIR(info.st_mode):
                 if entry.name not in SKIP_DIRS:
                     stack.append(rel)
-            elif stat.S_ISREG(info.st_mode):
+            elif stat.S_ISREG(info.st_mode) and not is_agent_mark(path, rel, info.st_size):
                 out[rel] = [info.st_size, info.st_mtime_ns]
             if len(out) > 200000:
                 return None
@@ -303,7 +307,8 @@ def _clean_record(record):
         value = record.get(name, [])
         out[name] = [item for item in value if isinstance(item, str)][:200] \
             if isinstance(value, list) else []
-    for name, fields in (("upstream", ("url", "commit")), ("plugin", ("key", "version"))):
+    for name, fields in (("upstream", ("url", "commit", "from", "kind", "skill", "digest")),
+                         ("plugin", ("key", "version"))):
         value = record.get(name) if isinstance(record.get(name), dict) else {}
         out[name] = {field: value[field] for field in fields
                      if isinstance(value.get(field), str) and len(value[field]) < 500}

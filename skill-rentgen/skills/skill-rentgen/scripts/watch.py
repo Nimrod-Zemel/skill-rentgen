@@ -19,7 +19,7 @@ import os
 
 import inventory
 import registry
-from common import LIMITS, SKILL_DIR, load_json
+from common import LIMITS, SKILL_DIR, load_json, was_agent_mark
 
 
 def sha256_file(path):
@@ -49,7 +49,8 @@ def diff_folder(record, path, full=False):
             return {"added": [], "removed": [], "changed": ["?"]}
         return {"added": [], "removed": [], "changed": [], "files": now_files, "stats": stats}
     added = sorted(set(stats) - set(files)) if len(files) < LIMITS["soft_files"] else []
-    removed = sorted(set(files) - set(stats))
+    # A record made before in-use marks were left out may still name one.
+    removed = sorted(rel for rel in set(files) - set(stats) if not was_agent_mark(rel))
     changed = []
     for rel in sorted(set(files) & set(stats)):
         if not full and stored.get(rel) == stats[rel]:
@@ -118,8 +119,13 @@ def compare(home, name="", hook=False, upstream=None):
             if item["status"] == "same":
                 item["status"] = "rules"
         if upstream and not hook and record.get("upstream", {}).get("url"):
-            head, moved = upstream(record["upstream"]["url"])
-            known = record["upstream"].get("commit")
+            head, moved = upstream(record["upstream"])
+            mark = "digest" if record["upstream"].get("kind") == "catalog" else "commit"
+            known = record["upstream"].get(mark)
+            if head and not known and not moved:
+                # The source was known and its state was not: from now on it is.
+                record["upstream"][mark] = head
+                refilled = True
             if moved:
                 item["upstream_moved"] = True
             if (head and known and head != known) or moved:

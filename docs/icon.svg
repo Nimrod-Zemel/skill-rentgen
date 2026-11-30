@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="SkillRentgen">
+  <title>SkillRentgen</title>
+  <defs>
+    <linearGradient id="plate" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#16304d"/>
+      <stop offset="1" stop-color="#0a1626"/>
+    </linearGradient>
+    <linearGradient id="beam" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#9fefff" stop-opacity="0"/>
+      <stop offset="0.5" stop-color="#9fefff" stop-opacity="0.22"/>
+      <stop offset="1" stop-color="#9fefff" stop-opacity="0"/>
+    </linearGradient>
+    <clipPath id="inside">
+      <rect x="0" y="0" width="512" height="512" rx="112"/>
+    </clipPath>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#plate)"/>
+  <g clip-path="url(#inside)">
+    <rect x="0" y="196" width="512" height="150" fill="url(#beam)"/>
+  </g>
+  <path d="M158 92 h140 l72 72 v236 a24 24 0 0 1 -24 24 h-188 a24 24 0 0 1 -24 -24 v-284 a24 24 0 0 1 24 -24 z"
+        fill="none" stroke="#9fefff" stroke-width="18" stroke-linejoin="round"/>
+  <path d="M298 92 v48 a24 24 0 0 0 24 24 h48" fill="none" stroke="#9fefff" stroke-width="18" stroke-linejoin="round"/>
+  <g stroke-linecap="round" stroke-width="20" fill="none">
+    <path d="M186 214 h112" stroke="#9fefff" stroke-opacity="0.55"/>
+    <path d="M186 266 h140" stroke="#9fefff" stroke-opacity="0.55"/>
+    <path d="M186 318 h84" stroke="#ff6b5a"/>
+    <path d="M186 370 h126" stroke="#9fefff" stroke-opacity="0.55"/>
+  </g>
+  <circle cx="312" cy="318" r="12" fill="#ff6b5a"/>
+</svg>

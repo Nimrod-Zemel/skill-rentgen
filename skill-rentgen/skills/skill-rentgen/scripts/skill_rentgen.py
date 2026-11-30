@@ -10,8 +10,12 @@ Usage:
   python3 skill_rentgen.py scan <folder | file.zip | https://github.com/owner/repo>
           [--lang he|en|both] [--out DIR] [--output-format text|json]
           [--fail-on caution|block]
+  python3 skill_rentgen.py scan <catalog address | catalog folder | index.json> --skill NAME
+  python3 skill_rentgen.py catalog check <catalog address | catalog folder | index.json>
+  python3 skill_rentgen.py catalog build <folder of skills> --to <folder> [--accept-caution]
   python3 skill_rentgen.py inventory [--scan] [--output-format text|json]
   python3 skill_rentgen.py add <skill folder | file.zip | github address> [--project] [--replace]
+          [--hand-off | --as-file]
   python3 skill_rentgen.py baseline
   python3 skill_rentgen.py adopt <folder> [--accept-caution] [--source GITHUB_URL]
   python3 skill_rentgen.py check [name] [--upstream] [--hook]
@@ -22,7 +26,7 @@ Usage:
   python3 skill_rentgen.py trial <target> --agent-pack [--own-skill] [--prompt TEXT]
   python3 skill_rentgen.py trial --agent-result result.json
   python3 skill_rentgen.py block <skill-name> [--yes]   |   unblock <skill-name> [--yes]
-  python3 skill_rentgen.py declare <folder>      (for builders)
+  python3 skill_rentgen.py declare <folder> [--check]      (for builders)
   python3 skill_rentgen.py report <name> [--lang he|en] [--out DIR]
   python3 skill_rentgen.py version
 
@@ -35,6 +39,10 @@ Rules that tests check:
 3. A stage that fails never produces "install". The scan fails closed.
 4. An archive is unpacked entry by entry; nothing is written outside the
    quarantine folder and no link from the archive is created on disk.
+5. A catalog is read only from the https address a person gave, and what
+   it serves is compared with the digest in its index before it is unpacked.
+6. No installer and no downloaded program is ever started. `add --hand-off`
+   writes a folder and prints a command; a person runs it.
 """
 from __future__ import annotations
 
@@ -73,6 +81,7 @@ sys.path.insert(0, HERE)
 import argparse  # noqa: E402
 import datetime  # noqa: E402
 import hashlib  # noqa: E402
+import ipaddress  # noqa: E402
 import json  # noqa: E402
 import re  # noqa: E402
 import shutil  # noqa: E402
@@ -82,16 +91,19 @@ import tarfile  # noqa: E402
 import tempfile  # noqa: E402
 import time  # noqa: E402
 import urllib.error  # noqa: E402
+import urllib.parse  # noqa: E402
 import urllib.request  # noqa: E402
 import uuid  # noqa: E402
 import zipfile  # noqa: E402
 
 import agent_trial  # noqa: E402
+import catalog  # noqa: E402
 import inventory  # noqa: E402
 import registry  # noqa: E402
 import trial as trial_mod  # noqa: E402
 import watch  # noqa: E402
-from common import LIMITS, TOOL_NAME, TOOL_VERSION, clean_snippet, dump_json, load_json  # noqa: E402
+from common import (LIMITS, TOOL_NAME, TOOL_VERSION, clean_snippet, dump_json,  # noqa: E402
+                    load_json, rule_file)
 
 STAGES = ("intake", "structure", "text_rules", "surfaces", "contract")
 NEEDS = {"intake": (), "structure": ("intake",), "text_rules": ("intake", "structure"),
@@ -101,6 +113,12 @@ GITHUB = re.compile(r"^https://github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(
 ALLOWED_HOSTS = ("github.com", "codeload.github.com", "api.github.com")
 DOWNLOAD_CAP = 200 * 1024 * 1024
 ARCHIVE_EXT = (".zip", ".skill", ".tar.gz", ".tgz", ".tar")
+GIT_HOSTS = ("github.com", "gitlab.com", "huggingface.co", "bitbucket.org")
+CATALOG_URL = re.compile(r"^https://[A-Za-z0-9.-]+(?::443)?(?:/[^\s?#]*)?$")
+INDEX_CAP = 2 * 1024 * 1024
+ARTIFACT_CAP = 50 * 1024 * 1024
+CATALOG_FILE_CAP = 10 * 1024 * 1024
+HANDOFFS_KEPT = 50
 
 
 class ToolError(Exception):
@@ -114,6 +132,10 @@ class Unreachable(ToolError):
 COPY_HINT = ("If this environment has its own way to bring in repositories, fetch this one "
              "with it and run again with --copy <that folder>. Or download the skill and "
              "give the folder")
+
+
+class NotThere(ToolError):
+    """The address answered that there is nothing at this path."""
 
 
 class Refused(Exception):
@@ -162,6 +184,239 @@ def download(path, dest):
     except (urllib.error.URLError, OSError) as error:
         raise Unreachable("could not reach GitHub's download host: %s. %s"
                           % (clean_snippet(str(error), 100), COPY_HINT))
+
+
+# ------------------------------------------------------------ a catalog
+
+_INNER_NAMES = (".local", ".localhost", ".internal", ".lan", ".home", ".intranet", ".corp")
+
+
+def public_host(host):
+    """A host name out on the internet: a name with a dot in it. Not a bare
+    address, and not a name that belongs to this machine or its network."""
+    host = (host or "").lower().rstrip(".")
+    try:
+        ipaddress.ip_address(host.strip("[]"))
+        return False
+    except ValueError:
+        pass
+    if "." not in host or host.endswith(_INNER_NAMES):
+        return False
+    return bool(re.match(r"^[a-z0-9.-]+$", host))
+
+
+class _SameHost(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        old, new = urllib.parse.urlsplit(req.full_url), urllib.parse.urlsplit(newurl)
+        if new.scheme != "https" or (new.hostname or "") != (old.hostname or "") \
+                or new.port not in (None, 443):
+            raise ToolError("the catalog sent the request on to another host; nothing was read")
+        return urllib.request.HTTPRedirectHandler.redirect_request(
+            self, req, fp, code, msg, headers, newurl)
+
+
+def fetch(url, cap):
+    """Read one file from a catalog that a person named. Only https, only a
+    public host name, never on to another host, and never more than `cap`
+    bytes. Returns the bytes."""
+    parts = urllib.parse.urlsplit(url)
+    try:
+        port = parts.port
+    except ValueError:
+        port = -1
+    if parts.scheme != "https" or port not in (None, 443) or parts.username \
+            or not public_host(parts.hostname):
+        raise ToolError("a catalog is read only from an https address on a public host name")
+    request = urllib.request.Request(url, headers={"User-Agent": TOOL_NAME + "/" + TOOL_VERSION})
+    try:
+        with urllib.request.build_opener(_SameHost).open(request, timeout=30) as response:
+            data = response.read(cap + 1)
+    except urllib.error.HTTPError as error:
+        if error.code in (404, 410):
+            raise NotThere("%s answered %d" % (parts.hostname, error.code))
+        if error.code in (401, 403, 407, 429):
+            raise Unreachable("%s answered %d: it asks for a login, or a proxy, a firewall or a "
+                              "rate limit is in the way. Download the skill and give the file"
+                              % (parts.hostname, error.code))
+        raise ToolError("%s answered %d" % (parts.hostname, error.code))
+    except (urllib.error.URLError, OSError) as error:
+        raise Unreachable("could not reach %s: %s. Download the skill and give the file"
+                          % (parts.hostname, clean_snippet(str(error), 100)))
+    if len(data) > cap:
+        raise Refused("SR-IN-003", "a file of the catalog is larger than %d MB"
+                      % (cap // 1024 // 1024))
+    return data
+
+
+def _parse_index(raw, where):
+    try:
+        return catalog.read_index(json.loads(raw.decode("utf-8")))
+    except (ValueError, RecursionError) as error:
+        raise ToolError("%s is not a catalog index: %s" % (clean_snippet(where, 120),
+                                                           clean_snippet(str(error), 100)))
+
+
+def catalog_index(target):
+    """Find and read the index of a catalog address. Returns (index_url, index).
+    The current place is tried before the older one, and the path that was
+    given before the root of the host."""
+    parts = urllib.parse.urlsplit(target)
+    path = parts.path.rstrip("/")
+    tries = []
+    if path.endswith("/" + catalog.INDEX):
+        tries.append("https://%s%s" % (parts.netloc, path))
+    else:
+        inside = re.search(r"/\.well-known/(?:agent-skills|skills)(?:/.*)?$", path)
+        if inside:
+            path = path[:inside.start()]
+        for prefix in ([path] if path else []) + [""]:
+            for place in catalog.WELL_KNOWN:
+                tries.append("https://%s%s/%s/%s" % (parts.netloc, prefix, place, catalog.INDEX))
+    missing = None
+    for url in tries:
+        try:
+            return url, _parse_index(fetch(url, INDEX_CAP), url)
+        except NotThere as error:
+            missing = error
+        except Refused:
+            raise ToolError("the index at %s is too large to be an index" % clean_snippet(url, 120))
+    raise ToolError("no catalog index was found at %s (%s). This tool reads GitHub addresses "
+                    "and catalogs; for anything else, download the skill and give the folder"
+                    % (clean_snippet(target, 120), missing))
+
+
+def local_index(target):
+    """The index file of a catalog kept in a folder, or None."""
+    if os.path.isfile(target):
+        return target if os.path.basename(target) == catalog.INDEX else None
+    for place in catalog.WELL_KNOWN + ("",):
+        path = os.path.join(target, place, catalog.INDEX)
+        if os.path.isfile(path):
+            return path
+    return None
+
+
+_INDEX_SEEN = {}
+
+
+def _catalog_reader(target):
+    """(index, where, read) for a catalog on the network or in a folder.
+    read(reference, cap) gives the bytes of one file the index points at.
+    The index of an address is fetched once in a run."""
+    if CATALOG_URL.match(target):
+        if target not in _INDEX_SEEN:
+            _INDEX_SEEN[target] = catalog_index(target)
+        index_url, index = _INDEX_SEEN[target]
+        host = urllib.parse.urlsplit(index_url).hostname
+
+        def read(reference, cap):
+            url = urllib.parse.urljoin(index_url, reference)
+            if urllib.parse.urlsplit(url).hostname != host:
+                raise ToolError("the catalog keeps this skill on another host (%s). Download it "
+                                "and give the file" % clean_snippet(
+                                    urllib.parse.urlsplit(url).hostname or "?", 80))
+            return fetch(url, cap)
+        return index, index_url, read
+    index_file = local_index(target)
+    if not index_file:
+        raise ToolError("no catalog index (%s) was found in %s"
+                        % (catalog.INDEX, clean_snippet(target, 120)))
+    index_file = os.path.realpath(index_file)
+    try:
+        if os.path.getsize(index_file) > INDEX_CAP:
+            raise ToolError("the index is too large to be an index")
+        with open(index_file, "rb") as handle:
+            index = _parse_index(handle.read(), index_file)
+    except OSError as error:
+        raise ToolError("could not read the index: %s" % clean_snippet(str(error), 100))
+    folder = os.path.dirname(index_file)
+    site = folder
+    for place in catalog.WELL_KNOWN:
+        tail = os.sep + place.replace("/", os.sep)
+        if folder.endswith(tail):
+            site = folder[:-len(tail)]
+
+    def read(reference, cap):
+        if re.match(r"^[a-z][a-z0-9+.-]*:", reference, re.I) or reference.startswith("//"):
+            raise ToolError("the index keeps this skill at another address (%s), not in this "
+                            "folder" % clean_snippet(reference, 100))
+        path = os.path.realpath(os.path.join(site if reference.startswith("/") else folder,
+                                             urllib.parse.unquote(reference).lstrip("/")))
+        if not (path + os.sep).startswith(os.path.realpath(site) + os.sep):
+            raise ToolError("the index points outside the catalog folder")
+        try:
+            if os.path.getsize(path) > cap:
+                raise Refused("SR-IN-003", "a file of the catalog is larger than %d MB"
+                              % (cap // 1024 // 1024))
+            with open(path, "rb") as handle:
+                return handle.read()
+        except OSError:
+            raise ToolError("the index lists %s, and it is not in the catalog folder"
+                            % clean_snippet(reference, 100))
+    return index, index_file, read
+
+
+def _from_catalog(target, skill, quarantine, source, budget):
+    """Bring one skill of a catalog into the quarantine folder. The bytes
+    are compared with the digest in the index before anything is unpacked."""
+    index, where, read = _catalog_reader(target)
+    names = [entry["name"] for entry in index["entries"]]
+    wanted = skill or (names[0] if len(names) == 1 else "")
+    if not wanted:
+        raise ToolError("this catalog lists %d skills. Say which one with --skill: %s%s"
+                        % (len(names), ", ".join(names[:20]), " ..." if len(names) > 20 else ""))
+    entry = next((item for item in index["entries"] if item["name"] == wanted), None)
+    if entry is None:
+        raise ToolError("the catalog does not list a skill called %s" % clean_snippet(wanted, 64))
+    source.update(kind="catalog", url=where, skill=entry["name"], digest=entry["digest"] or None)
+    dest = os.path.join(quarantine, "src")
+    os.makedirs(dest)
+    if entry["type"] == "files":
+        total = 0
+        for rel in entry["files"]:
+            data = read("%s/%s" % (entry["name"], urllib.parse.quote(rel)), CATALOG_FILE_CAP)
+            total += len(data)
+            if total > ARTIFACT_CAP:
+                raise Refused("SR-IN-003", "the skill is larger than %d MB"
+                              % (ARTIFACT_CAP // 1024 // 1024))
+            path = os.path.join(dest, _safe_rel(rel, 0))
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "wb") as handle:
+                handle.write(data)
+        return dest, entry["name"]
+    data = read(entry["url"], ARTIFACT_CAP)
+    if catalog.digest_of(data) != entry["digest"]:
+        raise Refused("SR-IN-012", "the index says %s, the file is %s"
+                      % (entry["digest"][:23], catalog.digest_of(data)[:23]))
+    if entry["type"] == "skill-md":
+        with open(os.path.join(dest, "SKILL.md"), "wb") as handle:
+            handle.write(data)
+        return dest, entry["name"]
+    kind = ".zip" if data[:2] == b"PK" else ".tar.gz" if data[:2] == b"\x1f\x8b" else ""
+    if not kind:
+        raise Refused("SR-IN-011", "the artifact is neither a zip nor a tar.gz archive")
+    archive = os.path.join(quarantine, "artifact" + kind)
+    with open(archive, "wb") as handle:
+        handle.write(data)
+    if kind == ".zip":
+        unpack_zip(archive, dest, budget)
+    else:
+        unpack_tar(archive, dest, 0, budget)
+    os.unlink(archive)
+    return dest, entry["name"]
+
+
+def catalog_head(upstream):
+    """The digest a catalog lists now for a skill taken from it earlier.
+    Returns (digest or None, moved), in the shape upstream_head() has."""
+    try:
+        index, _, _ = _catalog_reader(upstream.get("url") or "")
+    except (ToolError, Refused):
+        return None, False
+    for entry in index["entries"]:
+        if entry["name"] == upstream.get("skill"):
+            return (entry["digest"] or None), False
+    return None, True
 
 
 # ------------------------------------------------- a copy already on disk
@@ -363,18 +618,28 @@ def _single_folder(dest):
     return dest, ""
 
 
-def resolve(target, quarantine, copy=None):
+def resolve(target, quarantine, copy=None, skill=None):
     """Turn what the user gave into (root_folder, source_info, display_name).
-    `copy` is a folder that already holds the repository a GitHub address names."""
+    `copy` is a folder that already holds the repository a GitHub address names.
+    `skill` names one skill of a catalog: an address, a folder or an index file."""
     source = {"kind": "local", "url": None, "commit": None}
     budget = _Budget()
     match = GITHUB.match(target)
+    host = urllib.parse.urlsplit(target).hostname if CATALOG_URL.match(target) else None
+    in_catalog = not match and (bool(host and host not in GIT_HOSTS) or (
+        os.path.isfile(target) and os.path.basename(target) == catalog.INDEX) or (
+        skill is not None and os.path.isdir(target)))
+    if skill is not None and not in_catalog:
+        raise ToolError("--skill names one skill of a catalog: give the catalog's address, "
+                        "its folder or its index.json")
     if copy is not None and not match:
         raise ToolError("--copy goes with a https://github.com/owner/repo address: the address "
                         "says what to scan, the folder is where a copy of it already is")
     try:
         if match and copy is not None:
             root, name = _copy_root(target, match, copy, source)
+        elif in_catalog:
+            root, name = _from_catalog(target, skill, quarantine, source, budget)
         elif match:
             owner, repo, ref, sub = match.groups()
             source.update(kind="github", url=target)
@@ -397,8 +662,8 @@ def resolve(target, quarantine, copy=None):
                 budget.links = [[rel[len(prefix):], to] for rel, to in budget.links
                                 if rel.startswith(prefix)]
         elif re.match(r"^[a-z][a-z0-9+.-]*://", target, re.I):
-            raise ToolError("only https://github.com/owner/repo addresses are supported. "
-                            "Download the skill and give the folder instead")
+            raise ToolError("give a https://github.com/owner/repo address or the https "
+                            "address of a catalog. Or download the skill and give the folder")
         elif os.path.isdir(target):
             root = os.path.realpath(target)
             name = os.path.basename(root)
@@ -420,7 +685,8 @@ def resolve(target, quarantine, copy=None):
             root = os.path.dirname(os.path.realpath(target))
             name = os.path.basename(root)
         elif os.path.exists(target):
-            raise ToolError("give a skill folder, a .zip or .skill file, or a GitHub address")
+            raise ToolError("give a skill folder, a .zip or .skill file, a GitHub address "
+                            "or a catalog")
         else:
             hint = ""
             if re.match(r"^[\w.-]+/[\w.-]+$", target):
@@ -428,8 +694,8 @@ def resolve(target, quarantine, copy=None):
             raise ToolError("not found: %s%s" % (clean_snippet(target), hint))
     except Refused as refusal:
         source["reject"] = {"rule": refusal.rule, "detail": refusal.detail}
-        name = re.sub(r"(\.tar\.gz|\.tgz|\.tar|\.zip|\.skill|\.git)$", "",
-                      os.path.basename(target.rstrip("/")), flags=re.I)
+        name = source.get("skill") or re.sub(r"(\.tar\.gz|\.tgz|\.tar|\.zip|\.skill|\.git)$", "",
+                                             os.path.basename(target.rstrip("/")), flags=re.I)
         root, name = quarantine, clean_snippet(name, 60) or "skill"
     source["links"] = budget.links
     source["skipped_members"] = budget.skipped
@@ -522,7 +788,8 @@ def run_stage_inline(name, root, work):
         return record
 
 
-def scan(target, lang="he", out_dir=None, keep=False, runner=None, then=None, copy=None):
+def scan(target, lang="he", out_dir=None, keep=False, runner=None, then=None, copy=None,
+         skill=None):
     """Scan one skill. Returns (summary, report_dict, out_dir).
 
     `then`, when given, is called with (root, work, summary, report, out_dir)
@@ -534,7 +801,7 @@ def scan(target, lang="he", out_dir=None, keep=False, runner=None, then=None, co
     try:
         work = os.path.join(quarantine, "work")
         os.makedirs(work)
-        root, source, name = resolve(target, quarantine, copy)
+        root, source, name = resolve(target, quarantine, copy, skill)
         out_dir = os.path.abspath(out_dir or os.path.join(os.getcwd(), "skill-rentgen-report"))
         real_root, real_out = os.path.realpath(root), os.path.realpath(out_dir)
         in_place = source["kind"] == "local" or source.pop("copy", False)
@@ -627,6 +894,12 @@ def declaration(report):
     }
 
 
+def verdict_titles(lang):
+    """{rule id: its title} in one language, for lines printed by a command."""
+    rules = load_json(os.path.join(os.path.dirname(HERE), "i18n", lang + ".json")).get("rules", {})
+    return {rule: text.get("title", "") for rule, text in rules.items()}
+
+
 def exit_code(summary, fail_on):
     code = summary["exit_code"]
     if fail_on == "block" and code == 1:
@@ -671,6 +944,14 @@ def upstream_head(url):
     return (text if re.match(r"^[0-9a-f]{40}$", text) else None), moved
 
 
+def _upstream_of(upstream):
+    """What the source of an approved skill says now: the newest commit of
+    a GitHub repository, or the digest a catalog lists."""
+    if upstream.get("kind") == "catalog":
+        return catalog_head(upstream)
+    return upstream_head(upstream.get("url"))
+
+
 plugin_installs = inventory.plugin_installs
 installed = inventory.installed
 
@@ -683,9 +964,43 @@ def _plugin_of(path):
     return {}
 
 
-def _record(target, summary, report, source, how, home):
+def _left_out(rel):
+    """True for a file the `skills` command line does not copy when it installs."""
+    skip = rule_file("places.json").get("installer_leaves_out", {})
+    parts = rel.split("/")
+    return parts[-1] in skip.get("files", []) or any(part in skip.get("dirs", [])
+                                                     for part in parts[:-1])
+
+
+def installed_tree(files):
+    """One hash for the files an installer is expected to have copied."""
+    return registry.tree_hash({rel: digest for rel, digest in files.items()
+                               if not _left_out(rel)})
+
+
+def _handed(home, name, files):
+    """Was this installed folder handed over by `add --hand-off`?
+    Returns None, or {"state": "same" | "differs", "files", "entry"}."""
+    handoffs = registry.load(home).get("handoffs") or {}
+    tree = installed_tree(files)
+    for entry in handoffs.values():
+        if entry.get("installed_tree") == tree:
+            return {"state": "same", "files": [], "entry": entry}
+    entry = handoffs.get(inventory.folder_name(name))
+    if not entry:
+        return None
+    then = {rel: digest for rel, digest in (entry.get("files") or {}).items() if not _left_out(rel)}
+    now = {rel: digest for rel, digest in files.items() if not _left_out(rel)}
+    odd = sorted(rel for rel in set(then) | set(now) if then.get(rel) != now.get(rel))
+    return {"state": "differs", "files": odd[:20], "entry": entry}
+
+
+def _record(target, summary, report, source, how, home, lock=None, upstream=None, handed=None):
     """Write the approval of one scanned folder into the registry."""
-    upstream = {}
+    upstream = dict(upstream or {})
+    if not source and not upstream and lock and lock.get("url"):
+        # The lock of the `skills` command line says where this came from.
+        upstream = {"url": lock["url"], "commit": lock.get("commit") or None, "from": "skills-lock"}
     if source:
         if not GITHUB.match(source):
             raise ToolError("--source takes a https://github.com/owner/repo address")
@@ -698,8 +1013,16 @@ def _record(target, summary, report, source, how, home):
     data = registry.load(home)
     accepted = report["verdict"]["reasons"] if summary["internal"] == "caution" else []
     key = registry.skill_id(target, plugin.get("key", ""))
-    data["skills"][key] = registry.make_record(target, summary, report, accepted, upstream,
-                                               plugin, how)
+    record = registry.make_record(target, summary, report, accepted, upstream, plugin, how)
+    if lock:
+        mine = ((report.get("hashes") or {}).get("computed_hash") or {}).get("value")
+        record["lock"] = {"type": lock.get("type", ""), "source": lock.get("source", ""),
+                          "file": lock.get("file", ""),
+                          "hash_same": (lock["hash"] == mine) if lock.get("hash") and mine else None}
+    if handed:
+        record["handoff"] = {"state": handed["state"], "files": handed["files"],
+                             "at": handed["entry"].get("at", "")}
+    data["skills"][key] = record
     registry.save(home, data)
     state = registry.load_state(home)
     state["full_check"][key] = registry.now()
@@ -707,8 +1030,12 @@ def _record(target, summary, report, source, how, home):
     return key
 
 
-def adopt(target, lang, out_dir, home, accept_caution, source, runner=None, how="adopt"):
-    """Scan a folder and, if the verdict allows, record it as approved."""
+def adopt(target, lang, out_dir, home, accept_caution, source, runner=None, how="adopt",
+          lock=None):
+    """Scan a folder and, if the verdict allows, record it as approved.
+    Where no source is given, it is taken from what is already known: a
+    folder this tool handed to another installer, or the lock file of the
+    `skills` command line."""
     if not os.path.isdir(target):
         raise ToolError("adopt works on a folder that is already on this machine")
     summary, report, out_dir = scan(target, lang, out_dir, runner=runner)
@@ -717,7 +1044,18 @@ def adopt(target, lang, out_dir, home, accept_caution, source, runner=None, how=
         return summary, out_dir, "refused"
     if verdict == "caution" and not accept_caution:
         return summary, out_dir, "needs-acceptance"
-    _record(target, summary, report, source, how, home)
+    handed = upstream = None
+    if not source:
+        handed = _handed(home, os.path.basename(os.path.realpath(target)),
+                         summary.get("files_sha256", {}))
+        if handed and handed["state"] == "same":
+            how, upstream = "handoff", dict(handed["entry"].get("upstream") or {})
+            if upstream:
+                upstream["from"] = "handoff"
+        if lock is None:
+            lock = inventory.lock_of(target)
+    summary["record"] = _record(target, summary, report, source, how, home, lock=lock,
+                                upstream=upstream, handed=handed)
     return summary, out_dir, "adopted"
 
 
@@ -762,10 +1100,55 @@ def package(root, name, wanted, out_dir):
     return path
 
 
+def hand_over(root, name, summary, report, source, out_dir, home, runner=None):
+    """Write exactly the scanned files as a folder for another installer to
+    take, and remember what was handed over. Returns the folder."""
+    wanted = summary.get("files_sha256", {})
+    base = os.path.join(out_dir, "handoff")
+    os.makedirs(base, exist_ok=True)
+    dest = os.path.join(base, name)
+    staging = tempfile.mkdtemp(prefix=".staging-", dir=base)
+    try:
+        for rel in wanted:
+            source_file, copy = os.path.join(root, rel), os.path.join(staging, name, rel)
+            os.makedirs(os.path.dirname(copy), exist_ok=True)
+            shutil.copyfile(source_file, copy)
+            if os.stat(source_file).st_mode & 0o111:
+                os.chmod(copy, 0o755)
+        if current_hashes(os.path.join(staging, name), runner) != wanted:
+            raise ToolError("the copy does not match what was scanned; nothing was handed over")
+        if os.path.lexists(dest):
+            # An earlier hand-over of the same name, in a folder this tool made.
+            if os.path.islink(dest) or not os.path.isdir(dest):
+                raise ToolError("%s is in the way and is not a folder this tool made" % dest)
+            shutil.rmtree(dest)
+        os.rename(os.path.join(staging, name), dest)
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
+    upstream = {}
+    if source.get("kind") == "catalog":
+        upstream = {"kind": "catalog", "url": source.get("url"), "skill": source.get("skill"),
+                    "digest": source.get("digest") or ""}
+    elif source.get("kind") == "github" and source.get("url"):
+        upstream = {"url": source["url"].split("/tree/")[0], "commit": source.get("commit")}
+    data = registry.load(home)
+    handoffs = data.setdefault("handoffs", {})
+    handoffs[inventory.folder_name(name)] = {
+        "name": summary["name"], "at": registry.now(), "verdict": summary["internal"],
+        "rules_version": report["tool"]["rules_version"], "files": wanted,
+        "installed_tree": installed_tree(wanted), "upstream": upstream, "folder": dest}
+    for old in sorted(handoffs, key=lambda key: handoffs[key].get("at", ""))[:-HANDOFFS_KEPT]:
+        del handoffs[old]
+    registry.save(home, data)
+    return dest
+
+
 def add(target, lang, out_dir, home, accept_caution, project=False, replace=False, runner=None,
-        copy=None, as_file=False):
+        copy=None, as_file=False, skill=None, hand_off=False):
     """Scan a skill and, if the verdict allows, install exactly the bytes
-    that were scanned, then record them. Returns (summary, out_dir, outcome, where)."""
+    that were scanned, then record them. Returns (summary, out_dir, outcome, where).
+    With `hand_off` nothing is installed: the scanned files are written as a
+    folder for another installer to take."""
     box = {}
     base = os.path.join(os.getcwd() if project else os.path.expanduser("~"), ".claude", "skills")
 
@@ -778,6 +1161,15 @@ def add(target, lang, out_dir, home, accept_caution, project=False, replace=Fals
             box["outcome"] = "needs-acceptance"
             return
         name = re.sub(r"[^A-Za-z0-9._-]", "-", summary["name"]).strip(".-") or "skill"
+        source = load_json(os.path.join(work, "run.json")).get("source") or {}
+        if hand_off:
+            if not os.path.isfile(os.path.join(root, "SKILL.md")):
+                box["outcome"] = "plugin" if os.path.isdir(os.path.join(root, ".claude-plugin")) \
+                    else "not-one-skill"
+                return
+            box["outcome"] = "handed"
+            box["where"] = hand_over(root, name, summary, report, source, report_dir, home, runner)
+            return
         if as_file:
             made = package(root, name, summary.get("files_sha256", {}), report_dir)
             box["outcome"], box["where"] = ("packaged", made) if made else ("not-one-skill", "")
@@ -816,13 +1208,18 @@ def add(target, lang, out_dir, home, accept_caution, project=False, replace=Fals
                 raise ToolError("could not put the skill in place; nothing was changed")
         finally:
             shutil.rmtree(staging, ignore_errors=True)
-        source = target if GITHUB.match(target) else None
-        if source and "/tree/" in source:
-            source = source.split("/tree/")[0]
-        _record(dest, summary, report, source, "add", home)
+        github = target if GITHUB.match(target) else None
+        if github and "/tree/" in github:
+            github = github.split("/tree/")[0]
+        upstream = None
+        if source.get("kind") == "catalog":
+            upstream = {"kind": "catalog", "url": source.get("url"), "skill": source.get("skill"),
+                        "digest": source.get("digest") or ""}
+        _record(dest, summary, report, github, "add", home, upstream=upstream)
         box["outcome"], box["where"] = "installed", dest
 
-    summary, _, out_dir = scan(target, lang, out_dir, runner=runner, then=install, copy=copy)
+    summary, _, out_dir = scan(target, lang, out_dir, runner=runner, then=install, copy=copy,
+                               skill=skill)
     return summary, out_dir, box.get("outcome", "refused"), box.get("where", "")
 
 
@@ -837,9 +1234,20 @@ def baseline(home, lang, out_dir, runner=None, settings=True):
             continue
         try:
             summary, _, outcome = adopt(item["path"], lang, out_dir, home, False, None, runner,
-                                        "baseline")
-            rows.append({"name": item["name"], "path": item["path"], "kind": item["kind"],
-                         "outcome": outcome, "verdict": summary["internal"]})
+                                        "baseline", lock=item.get("lock") or {})
+            row = {"name": item["name"], "path": item["path"], "kind": item["kind"],
+                   "outcome": outcome, "verdict": summary["internal"],
+                   "agents": item.get("agents", [])}
+            record = registry.load(home)["skills"].get(summary.get("record") or "", {})
+            if record.get("upstream", {}).get("url"):
+                row["source"] = record["upstream"]["url"]
+                row["source_from"] = record["upstream"].get("from", "")
+            if record.get("handoff"):
+                row["handoff"] = record["handoff"]["state"]
+                row["handoff_files"] = record["handoff"].get("files", [])
+            if record.get("lock", {}).get("hash_same") is not None:
+                row["lock_hash"] = "same" if record["lock"]["hash_same"] else "differs"
+            rows.append(row)
         except ToolError as error:
             rows.append({"name": item["name"], "path": item["path"], "kind": item["kind"],
                          "outcome": "error", "verdict": "", "detail": clean_snippet(str(error))})
@@ -859,7 +1267,7 @@ def check(home, name="", lang="he", out_dir=None, hook=False, upstream=False, ru
                         for key, record in registry.load(home)["skills"].items()):
         raise ToolError("no approved skill is called %s. See the names with: list"
                         % clean_snippet(name, 60))
-    changes, extras, data = watch.compare(home, name, hook, upstream_head if upstream else None)
+    changes, extras, data = watch.compare(home, name, hook, _upstream_of if upstream else None)
     written = []
     if hook:
         return changes, written, extras
@@ -886,6 +1294,130 @@ def check(home, name="", lang="he", out_dir=None, hook=False, upstream=False, ru
     return changes, written, extras
 
 
+def catalog_build(folder, to, lang, out_dir, accept_caution=False, legacy=False, runner=None):
+    """Scan every skill folder in `folder` and write a catalog of those that
+    pass, in the discovery format, under `to`. Each artifact holds exactly
+    the files that were scanned. Returns (rows, index_file)."""
+    if not os.path.isdir(folder):
+        raise ToolError("give the folder that holds the skill folders")
+    folder = os.path.realpath(folder)
+    if os.path.isfile(os.path.join(folder, "SKILL.md")):
+        paths = [folder]
+    else:
+        paths = [os.path.join(folder, name) for name in sorted(os.listdir(folder))
+                 if not name.startswith(".")
+                 and os.path.isfile(os.path.join(folder, name, "SKILL.md"))]
+    if not paths:
+        raise ToolError("no skill folder (a folder with a SKILL.md) was found in %s"
+                        % clean_snippet(folder, 120))
+    site = os.path.realpath(to)
+    if any((site + os.sep).startswith(path + os.sep) for path in paths):
+        raise ToolError("the catalog folder would sit inside a skill it lists. Give another --to")
+    rows, listed = [], []
+    for path in paths:
+        name, box = os.path.basename(path), {}
+
+        def take(root, work, summary, report, report_dir, box=box):
+            files = summary.get("files_sha256", {})
+            try:
+                skills = load_json(os.path.join(work, "structure.json")).get("skills", [])
+            except (OSError, ValueError):
+                skills = []
+            top = next((item for item in skills if item.get("file") == "SKILL.md"), {})
+            box["skill_name"], box["description"] = top.get("name"), top.get("description")
+            box["rules_version"] = report["tool"]["rules_version"]
+            if summary["internal"] in ("blocked", "reject"):
+                return
+
+            def read_file(rel):
+                with open(os.path.join(root, rel), "rb") as handle:
+                    return handle.read()
+            modes = {rel: bool(os.stat(os.path.join(root, rel)).st_mode & 0o111) for rel in files}
+            data = catalog.pack(read_file, files, modes)
+            if catalog.packed_hashes(data) != files:
+                raise ToolError("the artifact does not match what was scanned; nothing was written")
+            box["artifact"], box["files"] = data, files
+
+        try:
+            summary, report, _ = scan(path, lang, out_dir, runner=runner, then=take)
+        except ToolError as error:
+            rows.append({"name": name, "outcome": "error", "verdict": "",
+                         "detail": clean_snippet(str(error), 200)})
+            continue
+        verdict, text = summary["internal"], box.get("description")
+        row = {"name": name, "verdict": verdict, "outcome": "listed",
+               "reasons": report["verdict"]["reasons"]}
+        if verdict in ("blocked", "reject"):
+            row["outcome"] = "refused"
+        elif verdict == "caution" and not accept_caution:
+            row["outcome"] = "needs-acceptance"
+        elif not catalog.valid_name(name) or box.get("skill_name") != name:
+            row["outcome"] = "name"
+        elif not isinstance(text, str) or not text.strip() or len(text) > 1024:
+            row["outcome"] = "description"
+        if row["outcome"] == "listed":
+            row["digest"] = catalog.digest_of(box["artifact"])
+            listed.append({"name": name, "description": text.strip(), "url": name + ".zip",
+                           "digest": row["digest"], "artifact": box["artifact"],
+                           "files": box["files"], "verdict": verdict,
+                           "rules_version": box["rules_version"],
+                           "reasons": report["verdict"]["reasons"]})
+        rows.append(row)
+    current = os.path.join(site, *catalog.WELL_KNOWN[0].split("/"))
+    os.makedirs(current, exist_ok=True)
+    for item in listed:
+        with open(os.path.join(current, item["url"]), "wb") as handle:
+            handle.write(item["artifact"])
+    index_file = os.path.join(current, catalog.INDEX)
+    dump_json(catalog.index_v2(listed), index_file)
+    dump_json({"kind": catalog.SIDECAR_KIND, "schema_version": "1.0", "made_at": registry.now(),
+               "tool_version": TOOL_VERSION,
+               "listed": [{"name": item["name"], "digest": item["digest"],
+                           "verdict": item["verdict"], "reasons": item["reasons"],
+                           "rules_version": item["rules_version"],
+                           "tree": registry.tree_hash(item["files"]),
+                           "file_count": len(item["files"])} for item in listed],
+               "left_out": [{"name": row["name"], "why": row["outcome"],
+                             "verdict": row["verdict"]} for row in rows
+                            if row["outcome"] != "listed"]},
+              os.path.join(current, catalog.SIDECAR))
+    if legacy:
+        older = os.path.join(site, *catalog.WELL_KNOWN[1].split("/"))
+        for item in listed:
+            with zipfile.ZipFile(os.path.join(current, item["url"])) as archive:
+                for rel in sorted(item["files"]):
+                    path = os.path.join(older, item["name"], *rel.split("/"))
+                    os.makedirs(os.path.dirname(path), exist_ok=True)
+                    with open(path, "wb") as handle:
+                        handle.write(archive.read(rel))
+        os.makedirs(older, exist_ok=True)
+        dump_json(catalog.index_v1(listed), os.path.join(older, catalog.INDEX))
+    return rows, index_file
+
+
+def catalog_check(target, skill, lang, out_dir, runner=None, limit=200):
+    """Read a catalog and scan each skill it lists, after the bytes of each
+    were compared with the digest in the index. Returns (index, where, rows)."""
+    index, where, _ = _catalog_reader(target)
+    entries = [entry for entry in index["entries"] if not skill or entry["name"] == skill]
+    if skill and not entries:
+        raise ToolError("the catalog does not list a skill called %s" % clean_snippet(skill, 64))
+    rows = []
+    for entry in entries[:limit]:
+        row = {"name": entry["name"], "digest": "same" if entry["digest"] else "none",
+               "verdict": "", "exit_code": 10}
+        try:
+            summary, report, _ = scan(target, lang, out_dir, runner=runner, skill=entry["name"])
+            row["verdict"], row["exit_code"] = summary["internal"], summary["exit_code"]
+            row["report"] = summary["primary"]
+            if any(item["rule_id"] == "SR-IN-012" for item in report["findings"]):
+                row["digest"] = "differs"
+        except ToolError as error:
+            row["verdict"], row["detail"] = "error", clean_snippet(str(error), 200)
+        rows.append(row)
+    return index, where, rows
+
+
 def carry_out(home, out_dir, force=False):
     """On a machine whose disk does not last, write the registry as one
     small file next to the reports, so it can be kept elsewhere.
@@ -898,6 +1430,11 @@ def carry_out(home, out_dir, force=False):
     path = os.path.join(out_dir, registry.CARRY_NAME)
     dump_json(registry.export_data(home), path)
     return path, sign
+
+
+def _shell_word(text):
+    """A path as one word of a shell command line."""
+    return text if re.match(r"^[A-Za-z0-9_@%+=:,./-]+$", text) else "'%s'" % text.replace("'", "'\\''")
 
 
 def _say_carry(made):
@@ -1078,7 +1615,7 @@ def trial_command(args):
         box["trial"] = record
 
     summary, report, out_dir = scan(args.target, args.lang, args.out, False, then=after,
-                                    copy=args.copy)
+                                    copy=args.copy, skill=args.skill)
     static = exit_code(summary, args.fail_on)
     if args.agent_pack:
         print("\n".join(summary["terminal"]))
@@ -1140,6 +1677,10 @@ def main(argv):
     add_cmd.add_argument("--project", action="store_true",
                          help="install into ./.claude/skills instead of ~/.claude/skills")
     add_cmd.add_argument("--replace", action="store_true", help="replace a skill of the same name")
+    add_cmd.add_argument("--hand-off", action="store_true",
+                         help="do not install: write exactly the scanned files as a folder for "
+                              "another installer to take (for example `npx skills add <folder>`, "
+                              "which installs for many agents). Then run `baseline`")
     add_cmd.add_argument("--as-file", action="store_true",
                          help="do not install here: write exactly the scanned files as one "
                               ".zip (a skill) or .plugin file to install. This is what happens by "
@@ -1183,6 +1724,10 @@ def main(argv):
         "declare", help="for builders: draft a skill-capabilities.json from what a scan observes")
     declare_cmd.add_argument("target", help="the folder of your own skill or plugin")
     declare_cmd.add_argument("--out", help="folder for the scan reports")
+    declare_cmd.add_argument("--check", action="store_true",
+                             help="do not write a draft: say whether the skill-capabilities.json "
+                                  "that is there is in the form the schema states, and what the "
+                                  "scan sees that it does not say")
     for word, text in (("block", "stop the agent from starting one skill in this project"),
                        ("unblock", "remove that rule again")):
         cmd = commands.add_parser(word, help=text)
@@ -1219,6 +1764,29 @@ def main(argv):
         cmd.add_argument("--copy", metavar="FOLDER",
                          help="with a GitHub address: a folder that already holds a copy of that "
                               "repository. The copy is read; nothing is downloaded")
+        cmd.add_argument("--skill", metavar="NAME",
+                         help="with a catalog (its https address, its folder or its index.json): "
+                              "the one skill to take from it")
+    catalog_cmd = commands.add_parser(
+        "catalog", help="write or check a catalog of skills in the published discovery format")
+    catalog_actions = catalog_cmd.add_subparsers(dest="action")
+    build_cmd = catalog_actions.add_parser(
+        "build", help="scan every skill in a folder and list those that pass")
+    build_cmd.add_argument("folder", help="a folder of skill folders")
+    build_cmd.add_argument("--to", metavar="FOLDER", required=True,
+                           help="where to write the catalog; host this folder as it is")
+    build_cmd.add_argument("--accept-caution", action="store_true",
+                           help="also list a skill whose verdict is caution")
+    build_cmd.add_argument("--legacy", action="store_true",
+                           help="also write the older form (/.well-known/skills, no digests)")
+    listed_cmd = catalog_actions.add_parser(
+        "check", help="read a catalog, compare each skill with its digest and scan it")
+    listed_cmd.add_argument("target", help="the https address of a catalog, its folder, or its index.json")
+    listed_cmd.add_argument("--skill", metavar="NAME", help="check only this one")
+    for cmd in (build_cmd, listed_cmd):
+        cmd.add_argument("--lang", choices=("he", "en", "both"), default="he")
+        cmd.add_argument("--out", help="folder for the reports (default: ./skill-rentgen-report)")
+        cmd.add_argument("--output-format", choices=("text", "json"), default="text")
     commands.add_parser("version", help="print the version")
     args = parser.parse_args(argv)
     try:
@@ -1227,7 +1795,7 @@ def main(argv):
         pass
 
     if args.command == "version":
-        print("%s %s" % (TOOL_NAME, TOOL_VERSION))
+        print("%s %s (rules %s)" % (TOOL_NAME, TOOL_VERSION, watch.rules_version()))
         return 0
     if args.command == "report":
         folder = os.path.abspath(args.out or "skill-rentgen-report")
@@ -1241,7 +1809,7 @@ def main(argv):
         return 0
     if args.command == "scan":
         summary, report, out_dir = scan(args.target, args.lang, args.out, args.keep_work,
-                                        copy=args.copy)
+                                        copy=args.copy, skill=args.skill)
         if args.output_format in ("json", "sarif"):
             json.dump(report if args.output_format == "json" else sarif(report), sys.stdout,
                       ensure_ascii=False, indent=2, sort_keys=True)
@@ -1270,11 +1838,95 @@ def main(argv):
         summary, report, _ = scan(args.target, "en", args.out, False)
         if not report["label"]:
             raise ToolError("the scan stopped at intake, so there is nothing to declare")
+        if args.check:
+            if report["label"].get("manifest") != "present":
+                shape = [item for item in report["findings"] if item["rule_id"] == "SR-DF-012"]
+                raise ToolError("the skill-capabilities.json could not be read" if shape
+                                else "there is no skill-capabilities.json in this folder. "
+                                     "Write a draft with: declare <folder>")
+            said = [item for item in report["findings"] if item["rule_id"].startswith("SR-DF-")]
+            shape = [item for item in said if item["rule_id"] == "SR-DF-012"]
+            if shape:
+                print("NOT IN THE FORM OF THE SCHEMA: %s" % ", ".join(
+                    shape[0].get("fields") or [shape[0]["snippet"]]))
+                print("The form is schemas/skill-capabilities.schema.json: schema_version and "
+                      "name are there, and every list is a list, an empty one for \"nothing\".")
+            else:
+                print("In the form of the schema.")
+            titles = verdict_titles("en")
+            for item in said:
+                if item["rule_id"] != "SR-DF-012":
+                    print("%-10s %s%s" % (item["rule_id"], titles.get(item["rule_id"], ""),
+                                          ": " + item["snippet"] if item.get("snippet") else ""))
+            return 1 if shape else 0
         json.dump(declaration(report), sys.stdout, ensure_ascii=False, indent=2)
         sys.stdout.write("\n")
         sys.stderr.write("Draft only. Fill in every purpose, check each line, and save it as "
                          "skill-capabilities.json next to SKILL.md.\n")
         return 0
+    if args.command == "catalog":
+        if args.action == "build":
+            rows, index_file = catalog_build(args.folder, args.to, args.lang, args.out,
+                                             args.accept_caution, args.legacy)
+            if args.output_format == "json":
+                json.dump({"index": index_file, "rows": rows}, sys.stdout, ensure_ascii=False,
+                          indent=2, sort_keys=True)
+                sys.stdout.write("\n")
+            else:
+                words = {"listed": "LISTED", "refused": "LEFT OUT: DO NOT INSTALL",
+                         "needs-acceptance": "LEFT OUT: CAUTION",
+                         "name": "LEFT OUT: NAME", "description": "LEFT OUT: DESCRIPTION",
+                         "error": "TOOL ERROR"}
+                for row in rows:
+                    print("%-26s %-30s %s" % (words[row["outcome"]], row["name"],
+                                              row.get("digest", row.get("detail", ""))))
+                count = sum(1 for row in rows if row["outcome"] == "listed")
+                print("Catalog written: %s (%d listed, %d left out)" % (
+                    index_file, count, len(rows) - count))
+                if any(row["outcome"] == "name" for row in rows):
+                    print("A name is left out when the folder name and the name in SKILL.md "
+                          "differ, or when it is not lower-case letters, digits and hyphens.")
+                if any(row["outcome"] == "needs-acceptance" for row in rows):
+                    print("A caution is listed only after you read its report and run again "
+                          "with --accept-caution.")
+                print("Each artifact holds exactly the files that were scanned, and the index "
+                      "holds its digest. A file you change afterwards no longer matches.")
+            if any(row["outcome"] in ("refused", "error") for row in rows):
+                return 2 if any(row["outcome"] == "refused" for row in rows) else 10
+            return 1 if any(row["outcome"] != "listed" for row in rows) else 0
+        if args.action == "check":
+            index, where, rows = catalog_check(args.target, args.skill, args.lang, args.out)
+            if args.output_format == "json":
+                json.dump({"index": where, "version": index["version"],
+                           "readable": index["readable"], "problems": index["problems"],
+                           "rows": rows}, sys.stdout, ensure_ascii=False, indent=2, sort_keys=True)
+                sys.stdout.write("\n")
+            else:
+                print("Catalog: %s (form %s, %d skills)" % (where, index["version"],
+                                                            len(index["entries"])))
+                for problem in index["problems"][:20]:
+                    print("  NOT READ  entry %d %s: %s" % (problem["position"], problem["name"],
+                                                           problem["why"]))
+                if not index["readable"]:
+                    print("  The `skills` command line would refuse this index as a whole.")
+                verdicts = {"approve": "INSTALL", "approve_with_notes": "INSTALL, WITH NOTES",
+                            "caution": "CAUTION", "blocked": "DO NOT INSTALL",
+                            "reject": "DO NOT INSTALL", "error": "TOOL ERROR"}
+                digests = {"same": "digest matches", "differs": "DIGEST DOES NOT MATCH",
+                           "none": "no digest in this form"}
+                for row in rows:
+                    print("%-22s %-28s %s  %s" % (verdicts.get(row["verdict"], row["verdict"]),
+                                                  row["name"], digests[row["digest"]],
+                                                  row.get("detail", "")))
+                if index["version"] == "0.1.0" and rows:
+                    print("This form of index holds no digest, so an installer cannot tell "
+                          "whether a file was changed after it was listed.")
+            worst = max([row["exit_code"] for row in rows] or [0])
+            if index["problems"] and worst == 0:
+                worst = 1
+            return worst
+        raise ToolError("say what to do: catalog build <folder> --to <folder>, or catalog check "
+                        "<address | folder | index.json>")
     if args.command == "registry":
         if not args.action:
             raise ToolError("say what to do: registry export, registry import <file>, or registry where")
@@ -1368,12 +2020,22 @@ def main(argv):
         as_file = args.as_file or bool(sign and not args.project)
         summary, out_dir, outcome, where = add(args.target, lang, args.out, home,
                                                args.accept_caution, args.project, args.replace,
-                                               copy=args.copy, as_file=as_file)
+                                               copy=args.copy, as_file=as_file and not args.hand_off,
+                                               skill=args.skill, hand_off=args.hand_off)
         print("\n".join(summary["terminal"]))
         print("Report: %s" % os.path.join(out_dir, summary["primary"]))
         if outcome == "installed":
             print("Installed and recorded: %s" % where)
             _say_carry(carry_out(home, out_dir))
+            return 0
+        if outcome == "handed":
+            print("Handed over, exactly the files that were scanned: %s" % where)
+            print("Nothing was installed. Give that folder to the installer you use. With the "
+                  "`skills` command line, for the agents on this machine:")
+            print("  npx skills add %s            (this project)" % _shell_word(where))
+            print("  npx skills add %s -g         (every project)" % _shell_word(where))
+            print("Then run `baseline`: it finds each copy that was installed, compares it with "
+                  "what was scanned, and records it.")
             return 0
         if outcome == "packaged":
             if sign and not args.as_file:
@@ -1404,6 +2066,19 @@ def main(argv):
                                                 "needs-acceptance": "CAUTION, NOT RECORDED",
                                                 "error": "TOOL ERROR"}[row["outcome"]],
                                                row["kind"], row["name"], row["path"]))
+                if row.get("source"):
+                    print("%18s source: %s%s" % ("", row["source"], {
+                        "skills-lock": "  (from the lock file of the `skills` command line)",
+                        "handoff": "  (from the scan that handed it over)"}.get(
+                            row.get("source_from"), "")))
+                if row.get("handoff") == "same":
+                    print("%18s the same files that were scanned and handed over" % "")
+                elif row.get("handoff") == "differs":
+                    print("%18s DIFFERS from the folder of that name that was handed over: %s"
+                          % ("", ", ".join(row.get("handoff_files", [])[:5]) or "?"))
+                if row.get("lock_hash") == "differs":
+                    print("%18s DIFFERS from what the lock file of the `skills` command line "
+                          "recorded" % "")
             print("%d checked, %d recorded. Agent settings fingerprint saved." % (
                 len(rows), sum(1 for row in rows if row["outcome"] == "adopted")))
             _say_carry(carry_out(home, args.out))
@@ -1489,14 +2164,24 @@ def main(argv):
                       ensure_ascii=False, indent=2, sort_keys=True)
             sys.stdout.write("\n")
         elif not items:
-            print("No skills or plugins found in ~/.claude, ./.claude, ~/.agents or ./.agents")
+            print("No skills or plugins found in the folders of the %d agents this tool knows"
+                  % len(rule_file("agents.json").get("agents", [])))
         else:
             for item in items:
                 print("%-22s %-7s %-15s %s  %s" % (item.get("verdict", "").upper(), item["kind"],
                                                    item["where"], item["name"], item["path"]))
+                readers = item.get("agents") or []
+                if readers and readers != ["claude-code"]:
+                    print("%22s read by: %s%s" % ("", ", ".join(readers[:6]),
+                                                  " and %d more" % (len(readers) - 6)
+                                                  if len(readers) > 6 else ""))
+                if (item.get("lock") or {}).get("source"):
+                    print("%22s installed from: %s (%s)" % ("", item["lock"]["source"],
+                                                            item["lock"]["type"] or "?"))
             twice = sorted({item["name"] for item in items if item.get("shadowed")})
             if twice:
-                print("Same name in two places, so only one of them is the one your agent uses: %s"
+                print("Same name in two places that one agent reads, so only one of them is the "
+                      "one that agent uses: %s"
                       % ", ".join(twice))
             if not args.scan:
                 print("%d found. Add --scan to check each one." % len(items))

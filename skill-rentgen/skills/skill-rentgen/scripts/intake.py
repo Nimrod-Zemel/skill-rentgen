@@ -21,7 +21,7 @@ import os
 import stat
 import unicodedata
 
-from common import LIMITS, finding
+from common import LIMITS, finding, is_agent_mark
 
 PY = {".py", ".pyw", ".pyi"}
 SH = {".sh", ".bash", ".zsh", ".fish", ".ksh", ".command"}
@@ -147,7 +147,7 @@ def _symlink_finding(rel, target):
 
 def run(root, work, opts):
     findings, files, seen = [], [], {}
-    total = count = 0
+    total = count = marks = 0
     reject = partial = git_present = False
     stack = [("", 0)]
     while stack and not reject:
@@ -189,6 +189,9 @@ def run(root, work, opts):
                 continue
             if not stat.S_ISREG(info.st_mode):
                 findings.append(finding("SR-IN-008", rel, 0, "special file"))
+                continue
+            if is_agent_mark(root, rel, info.st_size):
+                marks += 1          # the agent's own in-use mark, not a file of the skill
                 continue
             count += 1
             total += info.st_size
@@ -261,4 +264,4 @@ def run(root, work, opts):
             pass
     return {"files": files, "findings": findings, "reject": reject, "partial": partial,
             "git_present": git_present, "hashes": hashes,
-            "stats": {"files": count, "bytes": total}}
+            "stats": {"files": count, "bytes": total, "agent_marks": marks}}

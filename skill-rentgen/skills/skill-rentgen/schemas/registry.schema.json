@@ -110,6 +110,25 @@
                   "string",
                   "null"
                 ]
+              },
+              "from": {
+                "enum": [
+                  "skills-lock",
+                  "handoff"
+                ],
+                "description": "Where the source was learned from, when the user did not give it: the lock file of the `skills` command line, or a folder this tool handed to another installer."
+              },
+              "kind": {
+                "enum": [
+                  "catalog"
+                ],
+                "description": "Set when the source is a catalog. Then `skill` and `digest` say which entry, and `commit` is absent."
+              },
+              "skill": {
+                "type": "string"
+              },
+              "digest": {
+                "type": "string"
               }
             }
           },
@@ -117,7 +136,8 @@
             "enum": [
               "adopt",
               "add",
-              "baseline"
+              "baseline",
+              "handoff"
             ]
           },
           "hash_algo": {
@@ -145,6 +165,49 @@
                 "type": "string"
               }
             }
+          },
+          "lock": {
+            "type": "object",
+            "description": "What the lock file of the `skills` command line said about this skill when it was recorded.",
+            "properties": {
+              "type": {
+                "type": "string"
+              },
+              "source": {
+                "type": "string"
+              },
+              "file": {
+                "type": "string"
+              },
+              "hash_same": {
+                "type": [
+                  "boolean",
+                  "null"
+                ],
+                "description": "Whether the content hash in that lock equals the hash of the files that were scanned. Null when the lock holds no hash this tool can compute."
+              }
+            }
+          },
+          "handoff": {
+            "type": "object",
+            "description": "Set when a folder of the same name was handed to another installer by `add --hand-off`.",
+            "properties": {
+              "state": {
+                "enum": [
+                  "same",
+                  "differs"
+                ]
+              },
+              "files": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "at": {
+                "type": "string"
+              }
+            }
           }
         }
       }
@@ -163,6 +226,46 @@
             "additionalProperties": {
               "type": "string"
             }
+          }
+        }
+      }
+    },
+    "handoffs": {
+      "type": "object",
+      "description": "Folders written by `add --hand-off` for another installer to take, keyed by folder name. Each keeps the hashes of the files that were scanned, so a copy found later can be compared with them.",
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "name",
+          "at",
+          "verdict",
+          "files",
+          "installed_tree"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string"
+          },
+          "verdict": {
+            "type": "string"
+          },
+          "rules_version": {
+            "type": "string"
+          },
+          "files": {
+            "type": "object"
+          },
+          "installed_tree": {
+            "type": "string"
+          },
+          "upstream": {
+            "type": "object"
+          },
+          "folder": {
+            "type": "string"
           }
         }
       }
