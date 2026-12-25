@@ -24,7 +24,7 @@ from common import (SEV_RANK, SKILL_DIR, TOOL_NAME, TOOL_VERSION, _UNSAFE, clean
 
 STAGES = ("intake", "structure", "text_rules", "surfaces", "contract")
 GROUND_TERMINAL = {"deep": "DEEP (grounded)", "partial": "PARTLY GROUNDED",
-                   "synthetic": "LOOKS SYNTHETIC"}
+                   "synthetic": "SYNTHETIC", "procedure": "PROCEDURE SKILL"}
 PENALTY = {"red": 40, "high": 15, "medium": 5, "low": 1, "info": 0}
 EXIT = {"approve": 0, "approve_with_notes": 0, "caution": 1, "blocked": 2, "reject": 2}
 USER = {"approve": "install", "approve_with_notes": "install", "caution": "caution",
@@ -323,7 +323,7 @@ def grounding_of(work, run):
     if run.get("stages", {}).get("grounding", {}).get("status") == "ok":
         try:
             found = load_json(os.path.join(work, "grounding.json")).get("grounding")
-            if isinstance(found, dict) and found.get("class") in ("deep", "partial", "synthetic"):
+            if isinstance(found, dict) and found.get("class") in ("deep", "partial", "synthetic", "procedure"):
                 return found
         except (ValueError, OSError, RecursionError):
             pass
@@ -689,7 +689,8 @@ def run(root, work, opts):
             files[sandbox_name] = prompt
     ground = report["grounding"]
     if internal != "reject" and ground["class"] != "unknown":
-        files["%s.deletion-test.md" % name] = deletion_test(name, ground, primary)
+        if ground.get("class") != "procedure":
+            files["%s.deletion-test.md" % name] = deletion_test(name, ground, primary)
     for lang in langs:
         files["%s.%s.md" % (name, lang)] = render(report, texts[lang], sandbox_name)
         files["%s.%s.html" % (name, lang)] = render_html(report, texts[lang], sandbox_name)

@@ -176,5 +176,11 @@
     "the following",
     "what",
     "their"
-  ]
+  ],
+  "knowledge_skill": {
+    "note": "A skill that states facts about a field (people, markets, money, law, timing) holds knowledge, and the question of grounding applies to it. A skill that teaches how to work a tool or a format is a procedure skill.",
+    "min_facts": 10,
+    "min_per_1000_words": 7,
+    "fact_pattern": "\\d+(?:\\.\\d+)?\\s?%|[$\\u20aa\\u20ac\\u00a3]\\s?\\d|\\b\\d[\\d,.]*\\s?(?:NIS|USD|EUR|ILS|million|billion|K\\b)|\\b(?:Sunday|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday)s?\\b|\\b\\d{1,2}(?::\\d{2})?\\s?(?:AM|PM|am|pm)\\b|\\b(?:survey|statistics|on average|typically|most (?:companies|users|people|founders|recruiters|investors|customers|buyers))\\b|\\b(?:law|regulation|statute|compliance|tax|salary|market|audience|customers?|investors?|recruiters?|engagement|conversion|pricing|revenue)\\b"
+  }
 }

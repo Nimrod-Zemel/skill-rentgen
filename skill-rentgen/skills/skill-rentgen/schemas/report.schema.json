@@ -242,7 +242,9 @@
       "description": "Where the skill's knowledge comes from: the signs found, each with its evidence. A description; it never changes the verdict.",
       "required": ["class", "signs"],
       "properties": {
-        "class": {"enum": ["deep", "partial", "synthetic", "unknown"]},
+        "class": {"enum": ["deep", "partial", "synthetic", "procedure", "unknown"]},
+        "skill_kind": {"enum": ["knowledge", "procedure"]},
+        "facts_per_1000_words": {"type": "number"},
         "found": {"type": "integer"},
         "of": {"type": "integer"},
         "signs": {

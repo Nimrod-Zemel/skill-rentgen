@@ -17,7 +17,7 @@ A skill is instructions and code that run with your permissions. SkillRentgen te
 
 It does four things: a scan before you install, a trial run in a sealed container, a registry that tells you when something you approved changes, and the same for the skills of other agents and for catalogs.
 
-Version 0.1.0. Not announced yet: [two conditions that need people](ROADMAP.md) are still open.
+Version 0.2.0. Not announced yet: [two conditions that need people](ROADMAP.md) are still open.
 
 [עברית: README.he.md](README.he.md)
 
@@ -60,6 +60,17 @@ One word, one sentence, up to three things that matter, and a label of what the 
 **What to provide:** A folder, a `.zip`, `.skill` or `.plugin` file, or a GitHub address.
 
 **What you get back:** Install, caution or do not install. A report in Hebrew or English as Markdown and as one HTML page, with every finding tied to a file and a line.
+
+**Where its knowledge comes from:** after the verdict, the report says one of four things about the skill. It never changes the verdict.
+
+| The report says | What it means |
+|---|---|
+| Deep skill (grounded) | A named source, knowledge a model does not hold, and one more sign: it checks before it states, it was measured against the model without it, or its knowledge is dated |
+| Partly grounded | Some of the five signs, not enough for deep |
+| Synthetic | It states facts about a field (people, markets, money, law, timing) and none of the signs was found. It holds what a model already knows |
+| Procedure skill: the question does not apply | It teaches how to work a tool or a format, so there is no knowledge to ground |
+
+The five signs are counted only in the files that were scanned, and each one is shown with the file it was found in. They show what a skill is grounded in, not who typed it. For a skill that holds knowledge the scan also writes `<name>.deletion-test.md`: remove the skill, ask the same questions, and see whether the answers changed. Measured on 341 known skills and plugins at locked commits: 291 procedure, 25 synthetic, 24 partly grounded, 1 deep, and no verdict moved. Two limits: a skill of judgement that states few facts (a review method, say) is read as a procedure skill, and an expert's skill that names no source in its files is read as synthetic.
 
 **Example prompts:**
 - "Check this skill before I install it: https://github.com/owner/repo"

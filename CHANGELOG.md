@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.0, 25 December 2026
+
+Where a skill's knowledge comes from:
+
+- Every scan report now says one of four things after the verdict: deep skill (grounded), partly grounded, synthetic, or procedure skill.
+- Synthetic: the skill states facts about a field and none of the five signs of grounding was found. Deep: a named source, knowledge a model does not hold, and one more sign.
+- A skill that teaches how to work a tool or a format is a procedure skill, and the question does not apply to it.
+- The class never changes a verdict or the score. If this part does not finish, the verdict stands and the class is "unknown".
+- `<name>.deletion-test.md` for a skill that holds knowledge: remove the skill, ask the same questions, compare.
+- The signs and thresholds are data in `rules/grounding.json`. The rules version is unchanged, so approved skills are not asked to be scanned again.
+- Measured on 341 known skills and plugins at locked commits: 291 procedure, 25 synthetic, 24 partly grounded, 1 deep. No verdict moved.
+
 ## 0.1.0, 30 November 2026
 
 First build.

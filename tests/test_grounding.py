@@ -18,13 +18,18 @@ description: %s
 %s
 """
 PLAIN = "Write three tips for a better post. Keep them short."
+# A skill that states facts about a field: it holds knowledge, so the question applies.
+KNOW = ("Post on Tuesday or Wednesday at 8 AM. Most recruiters answer within a day. "
+        "Engagement drops 40% on Friday. The audience is investors and customers. "
+        "A salary range lifts conversion by 15%. The market rewards short posts. "
+        "Typically 3 hashtags are enough.")
 CARD = """# Track %d
 
 Status: open. Read on 2026-11-2%d from https://grants.innovation-body.org/track-%d
 """
 
 
-def build(ws, name, body=PLAIN, description="Help with posts. Use when asked for tips.",
+def build(ws, name, body=KNOW, description="Help with posts. Use when asked for tips.",
           files=None):
     root = ws.join(name)
     os.makedirs(root)
@@ -54,7 +59,19 @@ class Grounding(unittest.TestCase):
         summary, report, _ = helpers.scan_inline(root, out, lang)
         return summary, report, out
 
-    def test_a_skill_with_nothing_but_prose_looks_synthetic(self):
+    def test_a_skill_that_teaches_a_tool_is_a_procedure_skill(self):
+        with helpers.Workspace() as ws:
+            summary, report, out = self.scan(ws, build(ws, "post-tips", body=PLAIN))
+            ground = report["grounding"]
+            self.assertEqual((ground["class"], ground["skill_kind"]), ("procedure", "procedure"))
+            self.assertIn("Knowledge: PROCEDURE SKILL", summary["terminal"][-1])
+            text = open(os.path.join(out, "post-tips.en.md"), encoding="utf-8").read()
+            self.assertIn("Procedure skill: the question does not apply.", text)
+            self.assertNotIn("Synthetic.", text)
+            # The deletion test is for a skill that holds knowledge.
+            self.assertFalse(os.path.exists(os.path.join(out, "post-tips.deletion-test.md")))
+
+    def test_a_skill_that_states_facts_with_nothing_behind_them_is_synthetic(self):
         with helpers.Workspace() as ws:
             summary, report, out = self.scan(ws, build(ws, "post-tips"))
             ground = report["grounding"]
@@ -62,9 +79,10 @@ class Grounding(unittest.TestCase):
             self.assertEqual([sign["id"] for sign in ground["signs"]],
                              ["named_source", "outside_knowledge", "verification", "measured",
                               "freshness"])
-            self.assertIn("Knowledge: LOOKS SYNTHETIC, 0 of 5", summary["terminal"][-1])
+            self.assertEqual(ground["skill_kind"], "knowledge")
+            self.assertIn("Knowledge: SYNTHETIC, 0 of 5", summary["terminal"][-1])
             text = open(os.path.join(out, "post-tips.en.md"), encoding="utf-8").read()
-            self.assertIn("Looks synthetic.", text)
+            self.assertIn("Synthetic.", text)
             self.assertIn("not who typed it", text)
 
     def test_a_named_author_alone_does_not_ground_a_skill(self):

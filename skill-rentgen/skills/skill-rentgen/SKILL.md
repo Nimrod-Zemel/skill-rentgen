@@ -85,7 +85,8 @@ The script compares the bytes it received with the digest in the index before it
 1. Read the report file the script named in its last line.
 2. Show the verdict, the one-sentence summary, the numbered items and the "what now" line, in the report's own words.
 3. Offer the label ("what the skill actually does") and the timeline ("what runs on your machine, and when") if the user wants more. The network line of the label names the servers the code calls. A second line names servers that the code holds in a string and that no call was tied to: say them as "named in the code", never as "contacted".
-4. Do not install anything yourself unless the user asks for `add`.
+4. Say the knowledge line exactly as the report has it: "Deep skill (grounded)", "Partly grounded", "Synthetic", or "Procedure skill: the question does not apply". Synthetic means the skill states facts about a field and holds only what a model already knows. Deep means it is grounded in a source outside the model. Use these two terms, in these meanings, whenever the user asks what kind of skill this is. It is the result of a check, not an opinion: do not soften it, do not say who wrote the skill, and never let it change the verdict. Offer `<name>.deletion-test.md` when the skill holds knowledge.
+5. Do not install anything yourself unless the user asks for `add`.
 
 ### The sandbox prompt
 

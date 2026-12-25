@@ -12,6 +12,9 @@ Rules that tests check:
 3. A sign is found only with evidence: a file, and what was seen in it.
 4. It says what the signs show (what the skill is grounded in) and never
    who typed it.
+5. The word synthetic is kept for a skill that states facts about a field.
+   A skill that teaches how to work a tool is a procedure skill, and the
+   question does not apply to it.
 """
 from __future__ import annotations
 
@@ -35,6 +38,7 @@ COPYRIGHT = re.compile(r"Copyright\s+(?:\(c\)\s+|\u00a9\s+)?(?:20\d{2}(?:\s*-\s*
 BYLINE = re.compile(r"^\**\s*(?:By|Author|Written by|Maintained by)\s*:?\s*\**\s*\[?"
                     r"([A-Z][A-Za-z .'-]{2,40})", re.M)
 QUESTION = re.compile(r"^\s*(?:[-*]|\d+\.)\s+[\"\u201c\u05f4]?([^\n\"\u201d\u05f4]{15,160}\?)", re.M)
+FENCE = re.compile(r"```.*?```", re.S)
 DATA_EXT = (".json", ".csv", ".tsv", ".yaml", ".yml")
 NOT_DATA = ("package.json", "package-lock.json", "plugin.json", "marketplace.json",
             "metadata.json", "skill-capabilities.json", "tsconfig.json", "hooks.json",
@@ -244,11 +248,20 @@ def run(root, work, opts):
         evidence.append("schedule:%s" % scheduled[0])
     signs["freshness"] = {"found": bool(evidence), "evidence": evidence}
 
+    prose = "\n".join(FENCE.sub("", texts[rel]) for rel in content)
+    words = max(1, len(prose.split()))
+    facts = len(re.findall(rules["knowledge_skill"]["fact_pattern"], prose, re.I))
+    per_1000 = round(1000.0 * facts / words, 1)
+    holds_knowledge = (facts >= rules["knowledge_skill"]["min_facts"] and
+                       per_1000 >= rules["knowledge_skill"]["min_per_1000_words"])
+
     have = {name for name in SIGNS if signs[name]["found"]}
     marks = have | ({"credited_source"} if credit else set())
     deep = rules["deep_needs"]
     if all(name in have for name in deep["all"]) and any(name in have for name in deep["one_of"]):
         kind = "deep"
+    elif not holds_knowledge:
+        kind = "procedure"
     elif not any(name in marks for name in rules["synthetic_when_none_of"]):
         kind = "synthetic"
     else:
@@ -261,6 +274,8 @@ def run(root, work, opts):
             if text not in questions:
                 questions.append(text)
     return {"grounding": {"class": kind, "found": len(have), "of": len(SIGNS),
+                          "skill_kind": "knowledge" if holds_knowledge else "procedure",
+                          "facts_per_1000_words": per_1000,
                           "signs": [{"id": name, "found": signs[name]["found"],
                                      "evidence": [clean_snippet(item, 200)
                                                   for item in signs[name]["evidence"]]}

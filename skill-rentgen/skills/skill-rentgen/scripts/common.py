@@ -21,7 +21,7 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 SKILL_DIR = os.path.dirname(HERE)
 TOOL_NAME = "skill-rentgen"
-TOOL_VERSION = "0.1.0"
+TOOL_VERSION = "0.2.0"
 
 LIMITS = {
     "soft_files": 20000,
