@@ -105,9 +105,10 @@ import watch  # noqa: E402
 from common import (LIMITS, TOOL_NAME, TOOL_VERSION, clean_snippet, dump_json,  # noqa: E402
                     load_json, rule_file)
 
-STAGES = ("intake", "structure", "text_rules", "surfaces", "contract")
+STAGES = ("intake", "structure", "text_rules", "surfaces", "contract", "grounding")
 NEEDS = {"intake": (), "structure": ("intake",), "text_rules": ("intake", "structure"),
-         "surfaces": ("intake", "structure"), "contract": ("intake", "structure", "surfaces")}
+         "surfaces": ("intake", "structure"), "contract": ("intake", "structure", "surfaces"),
+         "grounding": ("intake", "structure")}
 GITHUB = re.compile(r"^https://github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?"
                     r"(?:/(?:tree|blob)/([^/?#]+)(?:/([^?#]*))?)?/?$")
 ALLOWED_HOSTS = ("github.com", "codeload.github.com", "api.github.com")

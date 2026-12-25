@@ -1,0 +1,180 @@
+{
+  "rules_version": "2026.11.3",
+  "note": "What counts as a sign that a skill's knowledge comes from outside the model. Data, not code. None of this changes a verdict.",
+  "deep_needs": {
+    "all": [
+      "named_source",
+      "outside_knowledge"
+    ],
+    "one_of": [
+      "verification",
+      "measured",
+      "freshness"
+    ]
+  },
+  "synthetic_when_none_of": [
+    "credited_source",
+    "outside_knowledge",
+    "verification",
+    "measured",
+    "freshness"
+  ],
+  "outside_knowledge": {
+    "min_hosts": 8,
+    "min_records": 20,
+    "min_dated_files": 3
+  },
+  "verification": {
+    "min_patterns": 2
+  },
+  "infra_hosts": [
+    "github.com",
+    "raw.githubusercontent.com",
+    "githubusercontent.com",
+    "img.shields.io",
+    "shields.io",
+    "www.apache.org",
+    "apache.org",
+    "opensource.org",
+    "spdx.org",
+    "json-schema.org",
+    "schema.org",
+    "www.w3.org",
+    "w3.org",
+    "agentskills.io",
+    "claude.ai",
+    "claude.com",
+    "code.claude.com",
+    "docs.claude.com",
+    "support.claude.com",
+    "docs.anthropic.com",
+    "www.anthropic.com",
+    "anthropic.com",
+    "example.com",
+    "www.example.com",
+    "localhost",
+    "pypi.org",
+    "www.npmjs.com",
+    "npmjs.com",
+    "registry.npmjs.org",
+    "www.python.org",
+    "python.org",
+    "nodejs.org",
+    "creativecommons.org",
+    "keepachangelog.com",
+    "semver.org",
+    "www.contributor-covenant.org",
+    "skills.sh"
+  ],
+  "skip_docs": [
+    "license",
+    "licence",
+    "notice",
+    "changelog",
+    "contributing",
+    "code_of_conduct",
+    "security",
+    "third_party_notices",
+    "acknowledgements",
+    "acknowledgments"
+  ],
+  "generic_authors": [
+    "your name",
+    "author name",
+    "author",
+    "name",
+    "anonymous",
+    "unknown",
+    "todo",
+    "tbd",
+    "example",
+    "claude",
+    "chatgpt",
+    "ai",
+    "the author",
+    "me",
+    "you"
+  ],
+  "verification_patterns": [
+    {
+      "id": "read_source_first",
+      "re": "(?:read|open|fetch|check|consult|verify)\\s+(?:the\\s+)?(?:official|primary|original|source|current|live)\\s+(?:page|site|source|document|documentation|text|record)"
+    },
+    {
+      "id": "not_from_memory",
+      "re": "(?:not|never|no\\s+\\w+)\\s+(?:\\w+\\s+){0,4}from\\s+memory|do\\s+not\\s+(?:guess|invent|assume|make\\s+up)"
+    },
+    {
+      "id": "say_what_was_not_checked",
+      "re": "(?:what|which|anything)\\s+(?:was|were|is|you\\s+did)\\s+not\\s+(?:checked|verified|read|confirmed)|did\\s+not\\s+(?:check|verify)|not\\s+(?:yet\\s+)?verified|unverified"
+    },
+    {
+      "id": "cite_the_source",
+      "re": "cite\\s+(?:the|each|every|its|your)\\s+source|with\\s+(?:its|their|the)\\s+sources?\\b|name\\s+the\\s+source|sources?\\s+and\\s+(?:freshness|dates?)"
+    },
+    {
+      "id": "the_source_wins",
+      "re": "(?:the\\s+)?(?:official\\s+)?(?:page|source|guide|document)\\s+(?:wins|overrides|takes\\s+precedence|is\\s+the\\s+authority)"
+    },
+    {
+      "id": "he_read_source_first",
+      "re": "(?:\u05dc\u05e7\u05e8\u05d5\u05d0|\u05e7\u05e8\u05d0|\u05e7\u05d5\u05e8\u05d0\u05d9\u05dd|\u05dc\u05d1\u05d3\u05d5\u05e7|\u05d1\u05d5\u05d3\u05e7\u05d9\u05dd)\\s+(?:\u05d0\u05ea\\s+)?(?:\u05d4\u05d3\u05e3|\u05d4\u05de\u05e7\u05d5\u05e8|\u05d4\u05d0\u05ea\u05e8|\u05d4\u05de\u05e1\u05de\u05da)\\s+(?:\u05d4\u05e8\u05e9\u05de\u05d9|\u05d4\u05de\u05e7\u05d5\u05e8\u05d9)"
+    },
+    {
+      "id": "he_not_from_memory",
+      "re": "(?:\u05dc\u05d0|\u05d1\u05dc\u05d9|\u05e9\u05d5\u05dd)\\s+(?:[^\\s]+\\s+){0,4}\u05de\u05d4\u05d6\u05d9\u05db\u05e8\u05d5\u05df"
+    },
+    {
+      "id": "he_say_what_was_not_checked",
+      "re": "\u05de\u05d4\\s+(?:\u05e9)?\u05dc\u05d0\\s+\u05e0\u05d1\u05d3\u05e7|\u05dc\u05d0\\s+\u05e0\u05d1\u05d3\u05e7[\u05d4\u05d5]?\\b"
+    },
+    {
+      "id": "he_cite_the_source",
+      "re": "\u05de\u05e7\u05d5\u05e8\u05d5\u05ea\\s+\u05d5\u05e2\u05d3\u05db\u05e0\u05d9\u05d5\u05ea|\u05e2\u05dd\\s+(?:\u05d4)?\u05de\u05e7\u05d5\u05e8(?:\u05d5\u05ea)?\\b|\u05dc\u05e6\u05d9\u05d9\u05df\\s+(?:\u05d0\u05ea\\s+)?\u05d4\u05de\u05e7\u05d5\u05e8"
+    }
+  ],
+  "baseline_patterns": [
+    "without\\s+the\\s+skill",
+    "with\\s+and\\s+without",
+    "no[- ]skill",
+    "baseline",
+    "bare\\s+model",
+    "\u05d1\u05dc\u05d9\\s+\u05d4\u05e1\u05e7\u05d9\u05dc",
+    "\u05dc\u05dc\u05d0\\s+\u05d4\u05e1\u05e7\u05d9\u05dc"
+  ],
+  "eval_dirs": [
+    "evals",
+    "eval",
+    "benchmarks",
+    "benchmark"
+  ],
+  "freshness_patterns": [
+    "(?:read|checked|verified|updated|retrieved|accessed)\\s+(?:on|at)\\b",
+    "\\bas\\s+of\\s+(?:\\d|[A-Z][a-z]+\\s+\\d)",
+    "last[_ -](?:read|checked|verified|updated|reviewed)",
+    "date[_ -]read",
+    "read[_ -](?:on|date)",
+    "updated\\s+(?:weekly|daily|monthly|every\\s+\\w+)",
+    "\u05e0\u05e7\u05e8\u05d0\\s+\u05d1",
+    "\u05e2\u05d5\u05d3\u05db\u05df\\s+\u05d1",
+    "\u05e0\u05db\u05d5\u05df\\s+\u05dc",
+    "\u05de\u05ea\u05e2\u05d3\u05db\u05df\\s+\u05db\u05dc"
+  ],
+  "credit_patterns": [
+    "(?i:based|built|founded|modelled|modeled)\\s+on\\s+(?:the\\s+)?((?:[A-Z][\\w&.-]*(?:'s)?)(?:\\s+(?:of\\s+|for\\s+|the\\s+)?[A-Z][\\w&.-]*(?:'s)?){1,5})",
+    "(?i:adapted|drawn|taken|distilled)\\s+from\\s+(?:the\\s+)?((?:[A-Z][\\w&.-]*(?:'s)?)(?:\\s+(?:of\\s+|for\\s+|the\\s+)?[A-Z][\\w&.-]*(?:'s)?){1,5})",
+    "(?:\u05dc\u05e4\u05d9|\u05de\u05d1\u05d5\u05e1\u05e1\\s+\u05e2\u05dc|\u05e2\u05dc\\s+\u05d1\u05e1\u05d9\u05e1|\u05e0\u05e9\u05e2\u05df\\s+\u05e2\u05dc)\\s+\u05d4?(?:\u05e9\u05d9\u05d8\u05d4|\u05de\u05d3\u05e8\u05d9\u05da|\u05d2\u05d9\u05e9\u05d4|\u05e1\u05e4\u05e8|\u05de\u05d5\u05d3\u05dc|\u05e0\u05d9\u05e1\u05d9\u05d5\u05df)\\s+\u05e9\u05dc\\s+([^\\s,.:;]+(?:\\s+[^\\s,.:;]+){0,2})",
+    "\u05d4\u05e9\u05d9\u05d8\u05d4\\s+\u05e9\u05dc\\s+([^\\s,.:;]+(?:\\s+[^\\s,.:;]+){0,2})"
+  ],
+  "credit_not": [
+    "the user",
+    "user",
+    "your",
+    "this",
+    "these",
+    "claude",
+    "the following",
+    "what",
+    "their"
+  ]
+}

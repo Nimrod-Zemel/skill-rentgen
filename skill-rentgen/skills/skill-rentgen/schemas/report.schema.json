@@ -237,6 +237,30 @@
       "type": "object",
       "description": "What the skill does, as observed. Empty when the intake refused the input."
     },
+    "grounding": {
+      "type": "object",
+      "description": "Where the skill's knowledge comes from: the signs found, each with its evidence. A description; it never changes the verdict.",
+      "required": ["class", "signs"],
+      "properties": {
+        "class": {"enum": ["deep", "partial", "synthetic", "unknown"]},
+        "found": {"type": "integer"},
+        "of": {"type": "integer"},
+        "signs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "found", "evidence"],
+            "properties": {
+              "id": {"enum": ["named_source", "outside_knowledge", "verification", "measured", "freshness"]},
+              "found": {"type": "boolean"},
+              "evidence": {"type": "array", "items": {"type": "string"}}
+            }
+          }
+        },
+        "questions": {"type": "array", "items": {"type": "string"}},
+        "files_read": {"type": "integer"}
+      }
+    },
     "promises": {
       "type": "array",
       "items": {

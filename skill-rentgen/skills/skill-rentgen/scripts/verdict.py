@@ -23,6 +23,8 @@ from common import (SEV_RANK, SKILL_DIR, TOOL_NAME, TOOL_VERSION, _UNSAFE, clean
                     dump_json, finding, load_json, read_text, rule_file, rule_table)
 
 STAGES = ("intake", "structure", "text_rules", "surfaces", "contract")
+GROUND_TERMINAL = {"deep": "DEEP (grounded)", "partial": "PARTLY GROUNDED",
+                   "synthetic": "LOOKS SYNTHETIC"}
 PENALTY = {"red": 40, "high": 15, "medium": 5, "low": 1, "info": 0}
 EXIT = {"approve": 0, "approve_with_notes": 0, "caution": 1, "blocked": 2, "reject": 2}
 USER = {"approve": "install", "approve_with_notes": "install", "caution": "caution",
@@ -311,6 +313,66 @@ NOT_READ = ("SR-FAIL-CLOSED", "SR-CD-001", "SR-CD-002", "SR-CD-005", "SR-IN-004"
             "SR-IN-007", "SR-IN-008", "SR-IN-009", "SR-SF-001")
 
 
+GROUND_KINDS = ("sources", "records", "dated", "evals", "baseline", "read_on", "schedule",
+                "credits")
+
+
+def grounding_of(work, run):
+    """What the grounding stage found. It is a description: when that stage
+    did not finish, the class is unknown and no verdict moves."""
+    if run.get("stages", {}).get("grounding", {}).get("status") == "ok":
+        try:
+            found = load_json(os.path.join(work, "grounding.json")).get("grounding")
+            if isinstance(found, dict) and found.get("class") in ("deep", "partial", "synthetic"):
+                return found
+        except (ValueError, OSError, RecursionError):
+            pass
+    return {"class": "unknown", "found": 0, "of": 0, "signs": [], "questions": []}
+
+
+def _evidence(text, ui):
+    kind, _, rest = text.partition(":")
+    if kind not in GROUND_KINDS:
+        return _code(text, 160)
+    count, _, where = rest.partition(":")
+    if kind == "credits":
+        return ui["ground_ev_credits"].format(where=_plain(rest.strip(), 120))
+    if kind in ("baseline", "read_on", "schedule"):
+        return ui["ground_ev_" + kind].format(where=_code(rest, 120))
+    return ui["ground_ev_" + kind].format(n=_plain(count, 12), where=_plain(where, 160))
+
+
+def grounding_lines(ground, t):
+    ui = t["ui"]
+    if ground["class"] == "unknown":
+        return [ui["ground_unknown"]]
+    lines = ["**%s** %s" % (ui["ground_" + ground["class"]],
+                            ui["ground_count"].format(n=ground["found"], m=ground["of"]))]
+    for sign in ground["signs"]:
+        line = "%s: %s" % (ui["ground_sign_" + sign["id"]],
+                           ui["ground_found"] if sign["found"] else ui["ground_missing"])
+        if sign["evidence"]:
+            line += ". " + "; ".join(_evidence(item, ui) for item in sign["evidence"][:3])
+        lines.append(line)
+    lines.append(ui["ground_note"])
+    return lines
+
+
+def deletion_test(name, ground, t):
+    """A page for the one test a scan cannot run: ask with the skill, and without it."""
+    ui = t["ui"]
+    out = ["# %s: %s" % (ui["ground_test_title"], name), "", ui["ground_test_why"], ""]
+    out += ["1. " + ui["ground_test_step1"], "2. " + ui["ground_test_step2"],
+            "3. " + ui["ground_test_step3"], ""]
+    out += ["## %s" % ui["ground_test_questions"], ""]
+    if ground.get("questions"):
+        out += ["- " + _plain(text, 170) for text in ground["questions"]]
+    else:
+        out.append(ui["ground_test_none"])
+    out += ["", ui["ground_test_read"], ""]
+    return "\n".join(out)
+
+
 def not_checked(label, failed, findings, stopped):
     """What the scan did not cover. kind: scope, input or environment."""
     if stopped:
@@ -369,6 +431,10 @@ def render(report, t, sandbox_name):
     if report["promises"]:
         out += ["## %s" % ui["promise"], ""]
         out += ["- " + line for line in promise_lines(report["promises"], t)]
+        out.append("")
+    if verdict != "reject":
+        out += ["## %s" % ui["ground_title"], ""]
+        out += ["- " + line for line in grounding_lines(report["grounding"], t)]
         out.append("")
     out += ["## %s" % ui["not_checked"], ""]
     for item in report["not_checked"]:
@@ -494,6 +560,8 @@ def render_html(report, t, sandbox_name):
         section(ui["label"], label_lines(label, t))
         section(ui["timeline"], timeline_lines(label, t))
     section(ui["promise"], promise_lines(report["promises"], t))
+    if verdict != "reject":
+        section(ui["ground_title"], grounding_lines(report["grounding"], t))
     missed = []
     for item in report["not_checked"]:
         if item["key"].startswith("rules."):
@@ -603,6 +671,7 @@ def run(root, work, opts):
         "findings": findings,
         "label": label,
         "promises": contract.get("promises", []),
+        "grounding": grounding_of(work, run_info),
         "not_checked": [],
         "security_score": score(counts),
         "badges": contract.get("badges", {}),
@@ -618,6 +687,9 @@ def run(root, work, opts):
         if prompt:
             sandbox_name = "%s.sandbox-prompt.md" % name
             files[sandbox_name] = prompt
+    ground = report["grounding"]
+    if internal != "reject" and ground["class"] != "unknown":
+        files["%s.deletion-test.md" % name] = deletion_test(name, ground, primary)
     for lang in langs:
         files["%s.%s.md" % (name, lang)] = render(report, texts[lang], sandbox_name)
         files["%s.%s.html" % (name, lang)] = render_html(report, texts[lang], sandbox_name)
@@ -632,6 +704,9 @@ def run(root, work, opts):
     red = sum(1 for item in findings if item["red_line"])
     terminal = ["%s  %s  (exit %d)" % (TERMINAL[internal], name, EXIT[internal]),
                 "%d findings, %d red lines. Network: %s" % (len(findings), red, hosts)]
+    if ground["class"] != "unknown":
+        terminal.append("Knowledge: %s, %d of %d signs of grounding" % (
+            GROUND_TERMINAL[ground["class"]], ground["found"], ground["of"]))
     dump_json(report, os.path.join(work, "out-%s.report.json" % name))
     return {"name": name, "internal": internal, "exit_code": EXIT[internal],
             "terminal": terminal, "files": sorted(files) + ["%s.report.json" % name],
